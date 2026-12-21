@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // users/{uid}/comparisons/{comparisonId} stores API-owned comparison metadata.
+    // The web client subscribes to one document for progress and refreshes evidence
+    // through the authenticated API. All writes and all other reads use the API.
+    function isVerifiedOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/users/$(uid));
+    }
+    match /users/{uid}/comparisons/{comparisonId} {
+      allow get: if isVerifiedOwner(uid)
+        && (!('deleting' in resource.data) || resource.data.deleting == false);
+      allow list, create, update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "rule": [
+    {"action": {"type": "Delete"},
+     "condition": {"age": 90, "matchesSuffix": ["/original", "/playback.m4a"]}}
+  ]
+}

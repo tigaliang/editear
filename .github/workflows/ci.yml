@@ -1,0 +1,47 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main, "codex/**"]
+permissions:
+  contents: read
+jobs:
+  review-workflow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install --require-hashes -r backend/requirements.lock
+      - run: python -m pip install pytest
+      - run: python -m pytest backend/tests
+      - working-directory: frontend
+        run: npm ci
+      - working-directory: frontend
+        run: npm run format:check
+      - working-directory: frontend
+        run: npm run typecheck
+      - run: npx -y firebase-tools@16.0.1 emulators:exec --only firestore --project demo-editear 'cd frontend && npm run test:rules && cd .. && python -m pytest backend/tests -q -k firestore'
+      - working-directory: frontend
+        run: npm run build
+      - working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - working-directory: frontend
+        run: npm test
+      - run: bash -n deploy/cloud-run.sh
+      - run: docker build -t editear-backend-ci backend
+      - run: >-
+          docker run --rm --env EDIT_EAR_MODE=local --env EDIT_EAR_DATA=/tmp/editear-check
+          --entrypoint python editear-backend-ci
+          -c "import editear.api, onnxruntime; print(onnxruntime.__version__)"

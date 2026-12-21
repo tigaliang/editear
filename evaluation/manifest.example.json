@@ -1,0 +1,22 @@
+{
+  "samples": [],
+  "operations": {
+    "staging_e2e": false,
+    "security": false,
+    "recovery": false,
+    "retention": false,
+    "provider_privacy": false,
+    "costs": false
+  },
+  "pilot": {
+    "seedAccounts": 0,
+    "repeatAccounts": 0,
+    "paidIndividuals": 0,
+    "paidStudios": 0
+  },
+  "releaseConfig": {
+    "buildRevision": null,
+    "pipelineVersion": null,
+    "modelVersions": null
+  }
+}

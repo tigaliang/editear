@@ -1,0 +1,27 @@
+[project]
+name = "editear"
+version = "0.1.0"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "fastapi==0.135.2",
+  "uvicorn[standard]==0.41.0",
+  "pydantic==2.12.5",
+  "httpx==0.28.1",
+  "numpy==2.4.6",
+  "onnxruntime>=1.20,<2",
+  "firebase-admin>=6.2,<8",
+  "google-auth>=2.40,<3",
+  "requests>=2.32,<3",
+  "cachecontrol>=0.14,<1",
+  "google-cloud-firestore>=2.24,<3",
+  "google-cloud-storage>=3.9,<4",
+  "google-cloud-tasks>=2.19,<3",
+  "google-cloud-run>=0.10,<1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
