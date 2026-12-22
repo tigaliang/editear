@@ -4,12 +4,13 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
+    "postbuild": "node scripts/check-public-assets.mjs",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "test:rules": "node --test rules-tests/firestore.test.mjs",
-    "format": "prettier --write app components lib messages tests rules-tests next.config.ts playwright.config.ts tsconfig.json",
-    "format:check": "prettier --check app components lib messages tests rules-tests next.config.ts playwright.config.ts tsconfig.json"
+    "format": "prettier --write app components lib messages scripts tests rules-tests next.config.ts playwright.config.ts tsconfig.json",
+    "format:check": "prettier --check app components lib messages scripts tests rules-tests next.config.ts playwright.config.ts tsconfig.json"
   },
   "dependencies": {
     "firebase": "13.5.1",

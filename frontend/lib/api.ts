@@ -1,5 +1,6 @@
 import { getApp, getApps, initializeApp } from "firebase/app"
 import { connectAuthEmulator, getAuth } from "firebase/auth"
+import { track } from "./analytics"
 import type { Version } from "./types"
 
 export const isLocal = process.env.NEXT_PUBLIC_LOCAL_MODE === "true"
@@ -33,7 +34,7 @@ export class ApiError extends Error {
   }
 }
 async function headers() {
-  if (isLocal) return {}
+  if (!authRequired) return {}
   const token = await auth().currentUser?.getIdToken()
   if (!token) throw new ApiError("auth_required", 401)
   return { Authorization: `Bearer ${token}` }
@@ -53,7 +54,38 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     const detail = await response.json().catch(() => ({}))
     throw new ApiError(detail.detail?.code ?? "request_failed", response.status)
   }
-  return response.json()
+  const result = await response.json()
+  if (method === "POST") {
+    if (path === "/episodes") track("episode_created")
+    if (/^\/episodes\/[^/]+\/versions\/[^/]+\/complete$/.test(path)) track("audio_uploaded")
+    if (path === "/comparisons") track("comparison_started")
+    if (/^\/comparisons\/[^/]+\/feedback$/.test(path)) track("review_exported")
+    if (/^\/comparisons\/[^/]+\/approvals$/.test(path)) track("review_approved")
+    if (/^\/comparisons\/[^/]+\/cancel$/.test(path)) track("comparison_canceled")
+  }
+  if (
+    method === "GET" &&
+    /^\/comparisons\/[^/]+$/.test(path) &&
+    typeof window !== "undefined" &&
+    (result.processingStatus === "done" || result.processingStatus === "failed")
+  ) {
+    const key = `editear-analysis:${result.id}:${result.attemptId ?? result.processingStatus}`
+    try {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, "1")
+        track(result.processingStatus === "done" ? "comparison_completed" : "comparison_failed", {
+          language: ["en", "es", "pt", "zh", "auto"].includes(
+            result.contentLanguage ?? result.requestedLanguage,
+          )
+            ? (result.contentLanguage ?? result.requestedLanguage)
+            : undefined,
+        })
+      }
+    } catch {
+      /* browsing storage may be disabled */
+    }
+  }
+  return result
 }
 
 type Session = Version & { uploadUrl: string | null; uploadedBytes: number }
@@ -81,7 +113,7 @@ export async function uploadVersion(
   if (!file.size) throw new ApiError("invalid_audio", 422)
   if (file.size > 1024 ** 3) throw new ApiError("file_size_limit", 422)
   const digest = await uploadDigest(file, signal)
-  const key = `editear-upload:${isLocal ? "local" : auth().currentUser?.uid}:${episode}:${file.name}:${digest}`
+  const key = `editear-upload:${authRequired ? auth().currentUser?.uid : "local"}:${episode}:${file.name}:${digest}`
   let session: Session | null = null
   let idempotencyKey: string | null = null
   const previous = sessionStorage.getItem(key)

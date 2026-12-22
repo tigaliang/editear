@@ -5,20 +5,12 @@ import { createElement, useEffect, useState } from "react"
 import { languages, type Messages } from "../lib/locale"
 import type { Language, Locale } from "../lib/types"
 
-export function Brand({ showEnvironment = true }: { showEnvironment?: boolean }) {
-  const brand = (
-    <Link href="/" className="brand" aria-label="EditEar">
+export function Brand({ href = "/" }: { href?: string }) {
+  return (
+    <Link href={href} className="brand" aria-label="EditEar">
       <img className="brand-mark" src="/editear-mark.svg" alt="" width={32} height={32} />
       <span>EditEar</span>
     </Link>
-  )
-  if (!showEnvironment || process.env.NEXT_PUBLIC_APP_ENV !== "staging") return brand
-
-  return (
-    <div className="brand-group">
-      {brand}
-      <span className="badge environment-badge">Staging</span>
-    </div>
   )
 }
 

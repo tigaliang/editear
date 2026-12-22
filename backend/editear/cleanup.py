@@ -225,6 +225,13 @@ def remember_cleanup(store, uid, prefixes, media_prefixes=None):
 
 def recover_cleanup(store, objects):
     for user in store.list("users"):
+        if user.get("deleting"):
+            try:
+                from .account import recover_account_deletion
+                recover_account_deletion(store, objects, user)
+            except Exception:
+                log.warning("account deletion recheck pending", exc_info=True)
+            continue
         uid = user["id"]
         for record in store.list(f"{user_path(uid)}/deletions"):
             if record["recheckAt"] <= now():

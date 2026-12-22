@@ -1,7 +1,7 @@
 {
   "samples": [],
   "operations": {
-    "staging_e2e": false,
+    "cloud_e2e": false,
     "security": false,
     "recovery": false,
     "retention": false,

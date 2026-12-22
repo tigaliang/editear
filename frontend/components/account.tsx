@@ -1,9 +1,11 @@
 "use client"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowUpRight, LogOut, UserRound } from "lucide-react"
+import { ArrowUpRight, LogOut, UserRound, Settings, X } from "lucide-react"
 import { signOut, type User } from "firebase/auth"
 import { auth, authRequired } from "../lib/api"
+import type { Locale } from "../lib/types"
+import { AccountSettings } from "./account-settings"
 import type { Messages } from "../lib/locale"
 import { ActionButton, Spinner } from "./ui"
 import { ErrorMessage } from "./brand"
@@ -70,7 +72,8 @@ export function WorkspaceLink({
   )
 }
 
-export function AccountProfile({ user, m }: { user: User; m: Messages }) {
+export function AccountProfile({ user, m, locale }: { user: User; m: Messages; locale: Locale }) {
+  const settings = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function logout() {
@@ -99,6 +102,14 @@ export function AccountProfile({ user, m }: { user: User; m: Messages }) {
           {user.email && user.email !== name && <span>{user.email}</span>}
         </div>
       </div>
+      <button
+        className="quiet account-signout"
+        aria-label={m.accountSettings}
+        title={m.accountSettings}
+        onClick={() => settings.current?.showModal()}
+      >
+        <Settings size={16} />
+      </button>
       <ActionButton
         className="quiet account-signout"
         icon={<LogOut size={16} aria-hidden="true" />}
@@ -108,6 +119,19 @@ export function AccountProfile({ user, m }: { user: User; m: Messages }) {
         title={m.signOut}
       />
       <ErrorMessage error={error} m={m} />
+      <dialog ref={settings} aria-label={m.accountSettings}>
+        <div className="dialog-heading">
+          <h2>{m.accountSettings}</h2>
+          <button
+            className="icon-button"
+            aria-label={m.close}
+            onClick={() => settings.current?.close()}
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <AccountSettings m={m} locale={locale} />
+      </dialog>
     </div>
   )
 }

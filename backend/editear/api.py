@@ -5,18 +5,27 @@ import logging
 import os
 import re
 import secrets
+import time
+import stripe
 import tempfile
 import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from .audio import AudioError, probe, upload_digest
+from .account import (
+    TERMS_VERSION, accept_terms, account_status, begin_delete, check_account_active,
+    export_records, finish_account_deletion, save_analytics_consent,
+)
+from .billing import BillingService
 from .cleanup import delete_episode_data, delete_version_data
 from .contracts import (
     ApprovalCreate,
@@ -32,7 +41,13 @@ from .contracts import (
     VersionCreate,
 )
 from .reports import feedback
-from .quota import settle
+from .quota import (
+    apply_billing_reservation,
+    billing_enabled,
+    billing_summary,
+    reserve_billing,
+    settle,
+)
 from .settings import API_ORIGINS, CONFIG_VERSION, MODE, RETENTION_DAYS
 from .store import (
     ObjectUnavailable,
@@ -66,7 +81,7 @@ def found(value):
     return value
 
 
-def current_user(request: Request, authorization: str = Header(default="")):
+def verified_identity(request: Request, authorization: str = Header(default="")):
     if MODE == "local":
         if (
             request.headers.get("origin")
@@ -79,7 +94,13 @@ def current_user(request: Request, authorization: str = Header(default="")):
             "testclient",
         }:
             fail(403, "local_only")
-        return "local"
+        if not billing_enabled():
+            return {"uid": "local"}
+        if not re.fullmatch(
+            r"(?:127\.0\.0\.1|localhost):[0-9]+",
+            os.getenv("FIREBASE_AUTH_EMULATOR_HOST", ""),
+        ):
+            fail(503, "auth_unconfigured")
     if not authorization.startswith("Bearer "):
         fail(401, "auth_required")
     try:
@@ -106,22 +127,37 @@ def current_user(request: Request, authorization: str = Header(default="")):
             fail(403, "account_unavailable")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid):
             fail(401, "auth_required")
-        return uid
+        return claims
     except HTTPException:
         raise
     except Exception:
         fail(401, "auth_required")
 
 
+def current_user(request: Request, authorization: str = Header(default="")):
+    identity = verified_identity(request, authorization)
+    uid = identity["uid"]
+    if uid != "local":
+        row = store.get(user_path(uid)) or {}
+        if row.get("deleting"):
+            fail(409, "account_deleting")
+        if os.getenv("EDIT_EAR_REQUIRE_TERMS", "1") == "1" and row.get("termsVersion") != TERMS_VERSION:
+            fail(403, "terms_required")
+    return uid
+
+
 @asynccontextmanager
 async def lifespan(app):
-    if MODE == "cloud":
+    if MODE == "cloud" or (MODE == "local" and billing_enabled()):
         import firebase_admin
 
         try:
             firebase_admin.get_app()
         except ValueError:
-            firebase_admin.initialize_app()
+            if MODE == "local":
+                firebase_admin.initialize_app(options={"projectId": "demo-editear"})
+            else:
+                firebase_admin.initialize_app()
     stop = threading.Event()
     worker = None
     if MODE == "local" and os.getenv("EDIT_EAR_LOCAL_WORKER", "1") == "1":
@@ -149,6 +185,58 @@ def health():
     return {"status": "ok"}
 
 
+class TermsAcceptance(BaseModel):
+    version: str = Field(max_length=32)
+
+
+class AnalyticsPreference(BaseModel):
+    consent: Literal["granted", "denied"]
+    clientId: str | None = Field(default=None, pattern=r"^\d{1,20}\.\d{1,20}$")
+
+
+class DeleteAccountConfirmation(BaseModel):
+    confirmed: Literal[True]
+
+
+@app.get("/v1/account")
+def get_account(identity=Depends(verified_identity)):
+    return account_status(store, identity["uid"])
+
+
+@app.post("/v1/account/terms")
+def accept_account_terms(body: TermsAcceptance, identity=Depends(verified_identity)):
+    return accept_terms(store, identity["uid"], body.version)
+
+
+@app.put("/v1/account/analytics")
+def account_analytics(body: AnalyticsPreference, identity=Depends(verified_identity)):
+    return save_analytics_consent(store, identity["uid"], body.consent, body.clientId)
+
+
+@app.get("/v1/account/export")
+def account_export(identity=Depends(verified_identity)):
+    uid = identity["uid"]
+    if uid == "local":
+        fail(403, "account_unavailable")
+    payload = export_records(store, objects, uid, identity.get("email"))
+    from fastapi.responses import JSONResponse
+    return JSONResponse(payload, headers={"Content-Disposition": 'attachment; filename="editear-account.json"', "Cache-Control": "no-store"})
+
+
+@app.delete("/v1/account")
+def delete_account(body: DeleteAccountConfirmation, identity=Depends(verified_identity)):
+    uid = identity["uid"]
+    if uid == "local":
+        fail(403, "account_unavailable")
+    row = store.get(user_path(uid)) or {}
+    if not row.get("deleting") and time.time() - identity.get("auth_time", 0) > 900:
+        fail(403, "recent_login_required")
+    begin_delete(store, uid)
+    if not finish_account_deletion(store, objects, uid):
+        fail(503, "delete_account_pending")
+    return {"status": "deleted"}
+
+
 @app.get("/v1/analysis-config")
 def analysis_config(uid=Depends(current_user)):
     return {
@@ -156,6 +244,50 @@ def analysis_config(uid=Depends(current_user)):
         "pipelineVersion": CONFIG_VERSION,
         "modelVersions": model_versions(),
     }
+
+
+@app.get("/v1/billing")
+def billing_status(uid=Depends(current_user)):
+    return BillingService(store).status(uid)
+
+
+@app.post("/v1/billing/checkout")
+def billing_checkout(
+    plan: Literal["creator", "studio"] = "creator", uid=Depends(current_user)
+):
+    try:
+        return BillingService(store).checkout(uid, plan)
+    except stripe.StripeError:
+        fail(502, "billing_unavailable")
+
+
+@app.post("/v1/billing/portal")
+def billing_portal(
+    plan: Literal["creator", "studio"] | None = None, uid=Depends(current_user)
+):
+    try:
+        return BillingService(store).portal(uid, plan)
+    except stripe.StripeError:
+        fail(502, "billing_unavailable")
+
+
+@app.post("/v1/billing/sync")
+def billing_sync(uid=Depends(current_user)):
+    try:
+        return BillingService(store).sync(uid)
+    except stripe.StripeError:
+        fail(502, "billing_unavailable")
+
+
+@app.post("/v1/billing/webhook")
+async def billing_webhook(request: Request, stripe_signature: str = Header(default="")):
+    payload = await request.body()
+    try:
+        return await asyncio.to_thread(
+            BillingService(store).webhook, payload, stripe_signature
+        )
+    except stripe.StripeError:
+        fail(502, "billing_unavailable")
 
 
 @app.get("/v1/episodes")
@@ -175,7 +307,8 @@ def create_episode(body: EpisodeCreate, uid=Depends(current_user)):
     row = {"id": uuid4().hex, "name": name, "createdAt": now(), "nextVersion": 1}
 
     def create(transaction):
-        transaction.set(user_path(uid), {"id": uid})
+        account = check_account_active(transaction, uid)
+        transaction.set(user_path(uid), {**account, "id": uid})
         transaction.set(episode_path(uid, row["id"]), row)
 
     store.transact(create)
@@ -230,6 +363,7 @@ def create_version(
     }
 
     def create(transaction):
+        check_account_active(transaction, uid)
         parent = found(transaction.get(path))
         if parent.get("deleting"):
             fail(409, "media_unavailable")
@@ -320,6 +454,7 @@ def cloud_upload_session(row, request, uid, episode_id, version_id, key):
     }
 
     def register(transaction):
+        check_account_active(transaction, uid)
         version = found(transaction.get(path))
         winner = transaction.get(session_path)
         if (
@@ -408,6 +543,15 @@ def version_detail(episode_id: Id, version_id: Id, uid=Depends(current_user)):
     return found(store.get(version_path(uid, episode_id, version_id)))
 
 
+@app.get("/v1/episodes/{episode_id}/versions/{version_id}/download")
+def download_version(episode_id: Id, version_id: Id, request: Request, uid=Depends(current_user)):
+    version = found(store.get(version_path(uid, episode_id, version_id)))
+    key = version_key(uid, episode_id, version_id) + "/original"
+    if version["mediaStatus"] != "available" or version["uploadStatus"] != "ready" or version["expiresAt"] <= now() or not objects.exists(key):
+        fail(410, "media_unavailable")
+    return {"url": signed_media(request, key, version["fileName"])}
+
+
 @app.post("/v1/episodes/{episode_id}/versions/{version_id}/complete")
 async def complete(episode_id: Id, version_id: Id, uid=Depends(current_user)):
     if MODE == "local":
@@ -464,6 +608,7 @@ def freeze_upload(episode_id, version_id, uid):
         fail(422, error_code)
 
     def freeze(transaction):
+        check_account_active(transaction, uid)
         current = found(transaction.get(path))
         if current["mediaStatus"] != "available" or current["expiresAt"] <= now():
             fail(409, "media_unavailable")
@@ -507,6 +652,7 @@ def create_revision_request(
     }
 
     def create(transaction):
+        check_account_active(transaction, uid)
         parent = found(transaction.get(path))
         if parent.get("deleting"):
             fail(409, "media_unavailable")
@@ -529,6 +675,7 @@ def update_revision_request(
         fail(422, "invalid_request")
 
     def update(transaction):
+        check_account_active(transaction, uid)
         row = found(transaction.get(path))
         if row["updatedAt"] != body.expectedUpdatedAt:
             fail(409, "revision_conflict")
@@ -542,7 +689,7 @@ def update_revision_request(
 def estimate(uid, body):
     if body.oldVersionId == body.newVersionId:
         fail(422, "same_version")
-    minutes = 0.0
+    estimated_ms = 0
     cached = []
     for version_id in [body.oldVersionId, body.newVersionId]:
         version = found(store.get(version_path(uid, body.episodeId, version_id)))
@@ -556,13 +703,21 @@ def estimate(uid, body):
         if objects.exists(f"{base}/assets/{config_key(body.language)}/manifest.json"):
             cached.append(version_id)
         else:
-            minutes += version["durationMs"] / 60000
-    return {"estimatedMinutes": round(minutes, 2), "cachedVersionIds": cached}
+            estimated_ms += version["durationMs"]
+    return {
+        "estimatedMinutes": round(estimated_ms / 60000, 2),
+        "estimatedMs": estimated_ms,
+        "cachedVersionIds": cached,
+    }
 
 
 @app.post("/v1/comparisons/quote")
 def quote(body: ComparisonQuote, uid=Depends(current_user)):
-    return estimate(uid, body)
+    result = estimate(uid, body)
+    if billing_enabled():
+        summary = billing_summary(store, uid)
+        result["allowanceExceeded"] = result["estimatedMs"] > summary["remainingMs"]
+    return result
 
 
 def check_active_limit(transaction, uid):
@@ -589,6 +744,7 @@ def create_comparison(body: ComparisonCreate, uid=Depends(current_user)):
     ledger_path = f"{user_path(uid)}/usage/{reservation_day}"
 
     def create(transaction):
+        check_account_active(transaction, uid)
         existing = transaction.get(path)
         if existing:
             if existing.get("submission") != body.model_dump():
@@ -640,6 +796,7 @@ def create_comparison(body: ComparisonCreate, uid=Depends(current_user)):
             )
             if source["episodeId"] != body.episodeId:
                 fail(422, "invalid_comparison")
+        allocation = reserve_billing(transaction, uid, estimation["estimatedMs"])
         row = {
             "id": body.idempotencyKey,
             "episodeId": body.episodeId,
@@ -669,6 +826,7 @@ def create_comparison(body: ComparisonCreate, uid=Depends(current_user)):
                 for definition in [*request_definitions, *new_definitions]
             ],
         }
+        apply_billing_reservation(transaction, row, allocation)
         for definition in new_definitions:
             transaction.set(f"{request_path}/{definition['id']}", definition)
         transaction.set(path, row)
@@ -792,30 +950,31 @@ def get_transcript(
     return {"tokens": tokens[offset : offset + limit], "total": len(tokens)}
 
 
-def signed_media(request, key):
+def signed_media(request, key, filename=None):
     if MODE == "cloud":
-        return objects.signed_url(key)
+        return objects.signed_url(key, filename=filename) if filename else objects.signed_url(key)
+    from urllib.parse import urlencode
     expiry = int(datetime.now(UTC).timestamp()) + 1200
-    signature = hmac.new(secret, f"{key}:{expiry}".encode(), hashlib.sha256).hexdigest()
-    return (
-        str(request.url_for("local_media"))
-        + f"?key={key}&expires={expiry}&signature={signature}"
-    )
+    message = f"{key}:{expiry}" + (f":{filename}" if filename else "")
+    signature = hmac.new(secret, message.encode(), hashlib.sha256).hexdigest()
+    query = {"key": key, "expires": expiry, "signature": signature}
+    if filename:
+        query["filename"] = filename
+    return str(request.url_for("local_media")) + "?" + urlencode(query)
 
 
 @app.get("/v1/media")
-def local_media(key: str, expires: int, signature: str):
+def local_media(key: str, expires: int, signature: str, filename: str | None = None):
     if MODE != "local" or expires < datetime.now(UTC).timestamp():
         fail(403, "media_unavailable")
-    expected = hmac.new(secret, f"{key}:{expires}".encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(signature, expected) or not key.endswith(
-        "/playback.m4a"
-    ):
+    message = f"{key}:{expires}" + (f":{filename}" if filename else "")
+    expected = hmac.new(secret, message.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected) or not key.endswith(("/playback.m4a", "/original")):
         fail(403, "media_unavailable")
     path = objects.path(key)
     if not path.is_file():
         fail(404, "media_unavailable")
-    return FileResponse(path, media_type="audio/mp4")
+    return FileResponse(path, media_type="audio/mp4" if key.endswith("/playback.m4a") else "application/octet-stream", filename=Path(filename).name if filename else None)
 
 
 @app.post("/v1/comparisons/{comparison_id}/media-url")
@@ -866,6 +1025,7 @@ def patch_review(uid, comparison_id, item_id, body, requests=False):
     path = comparison_path(uid, comparison_id)
 
     def update(transaction):
+        check_account_active(transaction, uid)
         current = found(transaction.get(path))
         verify_revision(current, body)
         updated = {
@@ -918,6 +1078,7 @@ def retry(comparison_id: Id, uid=Depends(current_user)):
     ledger_path = f"{user_path(uid)}/usage/{day}"
 
     def reset(transaction):
+        check_account_active(transaction, uid)
         row = found(transaction.get(path))
         if row.get("deleting") or row["processingStatus"] not in {"failed", "canceled"}:
             fail(409, "invalid_state")
@@ -948,6 +1109,7 @@ def retry(comparison_id: Id, uid=Depends(current_user)):
             os.getenv("EDIT_EAR_DAILY_MINUTES", "360")
         ):
             fail(429, "minute_limit")
+        allocation = reserve_billing(transaction, uid, estimation["estimatedMs"])
         row.update(
             processingStatus="queued",
             stage="queued",
@@ -964,6 +1126,7 @@ def retry(comparison_id: Id, uid=Depends(current_user)):
             quotaReservation={"day": day, "minutes": estimate_minutes, "active": True},
             **estimation,
         )
+        apply_billing_reservation(transaction, row, allocation)
         transaction.set(
             ledger_path,
             {
@@ -1045,6 +1208,7 @@ def create_report(uid, comparison_id, body, outcome=None):
     path = comparison_path(uid, comparison_id)
 
     def save(transaction):
+        check_account_active(transaction, uid)
         current = found(transaction.get(path))
         verify_revision(current, body)
         metadata = {key: value for key, value in snapshot.items() if key != "text"}

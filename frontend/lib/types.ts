@@ -95,3 +95,22 @@ export interface TranscriptToken {
   text: string
   precision: string
 }
+
+export type PaidPlan = "creator" | "studio"
+
+export type BillingStatus =
+  | { enabled: false; configured: boolean }
+  | {
+      enabled: true
+      configured: boolean
+      plan: "free" | PaidPlan
+      status: string
+      limitMinutes: number
+      usedMinutes: number
+      reservedMinutes: number
+      remainingMinutes: number
+      remainingMs: number
+      periodEnd: number | null
+      cancelAtPeriodEnd: boolean
+      hasCustomer: boolean
+    }

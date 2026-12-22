@@ -39,6 +39,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - working-directory: frontend
         run: npm test
+      - run: >-
+          npx -y firebase-tools@16.0.1 emulators:exec --only auth --project demo-editear
+          'cd frontend && EDIT_EAR_TEST_AUTH_EMULATOR=127.0.0.1:9099 npm test -- --grep "email link flow"'
       - run: bash -n deploy/cloud-run.sh
       - run: docker build -t editear-backend-ci backend
       - run: >-

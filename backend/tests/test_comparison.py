@@ -808,7 +808,7 @@ def test_ctc_alignment_repeated_characters_need_blank():
         ("owner", "owner@example.com", False, "account_unverified"),
     ],
 )
-def test_staging_account_allowlist(monkeypatch, uid, email, verified, expected):
+def test_cloud_account_allowlist(monkeypatch, uid, email, verified, expected):
     from firebase_admin import auth
 
     monkeypatch.setattr(api, "MODE", "cloud")
@@ -824,7 +824,7 @@ def test_staging_account_allowlist(monkeypatch, uid, email, verified, expected):
         },
     )
     if expected is None:
-        assert api.current_user(None, "Bearer test-token") == uid
+        assert api.verified_identity(None, "Bearer test-token")["uid"] == uid
     else:
         with pytest.raises(api.HTTPException) as exc:
             api.current_user(None, "Bearer test-token")

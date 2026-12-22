@@ -99,6 +99,8 @@ def dispatch(store, task: Task):
     key = slot_key(task.uid, task.comparisonId, task.attemptId)
 
     def reserve(transaction):
+        if (transaction.get(user_path(task.uid)) or {}).get("deleting"):
+            return False
         row = transaction.get(path)
         if (
             not row
@@ -218,4 +220,6 @@ def recover():
             logging.getLogger(__name__).warning("comparison dispatch will be retried")
     cancel_executions(store)
     expire_media(store, objects)
+    from .analytics import flush_analytics
+    flush_analytics(store)
     return {"status": "recovered"}

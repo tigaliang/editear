@@ -12,7 +12,7 @@ from pathlib import Path
 
 LANGUAGES = ("en", "es", "pt", "zh")
 REQUIRED_OPERATIONS = (
-    "staging_e2e",
+    "cloud_e2e",
     "security",
     "recovery",
     "retention",

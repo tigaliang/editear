@@ -5,12 +5,14 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   FileAudio,
+  CreditCard,
   ChevronRight,
   Plus,
   Upload,
   Trash2,
   Shield,
   X,
+  Download,
 } from "lucide-react"
 import { isSignInWithEmailLink } from "firebase/auth"
 import type { User } from "firebase/auth"
@@ -25,7 +27,10 @@ import {
   uploadVersion,
 } from "../../lib/api"
 import { Brand, ErrorMessage, LanguageSelect, LocaleSelect } from "../../components/brand"
+import { AccountGate } from "../../components/account-settings"
+import { LegalLinks } from "../../components/legal-links"
 import { AccountProfile } from "../../components/account"
+import { BillingPanel } from "../../components/billing"
 import { Login } from "../../components/login"
 import { ActionButton, LoadingStatus, Spinner } from "../../components/ui"
 import { useAuthSession } from "../../lib/auth-session"
@@ -49,9 +54,28 @@ function VersionList({
   const [progress, setProgress] = useState<number | null>(null),
     [error, setError] = useState<string | null>(null),
     [name, setName] = useState(""),
-    [canceling, setCanceling] = useState(false)
+    [canceling, setCanceling] = useState(false),
+    [downloading, setDownloading] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
+  async function download(version: Version) {
+    setDownloading(version.id)
+    setError(null)
+    try {
+      const { url } = await api<{ url: string }>(
+        `/episodes/${episode.id}/versions/${version.id}/download`,
+      )
+      const link = document.createElement("a")
+      link.href = url
+      link.download = version.fileName
+      link.rel = "noreferrer"
+      link.click()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setDownloading(null)
+    }
+  }
   async function upload(file: File) {
     if (abort.current) return
     setError(null)
@@ -172,6 +196,17 @@ function VersionList({
             >
               {m[version.mediaStatus === "available" ? version.uploadStatus : version.mediaStatus]}
             </span>
+            {version.mediaStatus === "available" && version.uploadStatus === "ready" && (
+              <ActionButton
+                className="icon-button quiet"
+                loading={downloading === version.id}
+                disabled={downloading !== null || progress !== null}
+                icon={<Download size={16} />}
+                onClick={() => void download(version)}
+                aria-label={`${m.downloadAudio} V${version.versionNo}`}
+                title={m.downloadAudio}
+              />
+            )}
             <button
               className="icon-button quiet"
               disabled={progress !== null}
@@ -190,9 +225,11 @@ function ComparisonForm({
   episode,
   m,
   onStart,
+  onBilling,
 }: {
   episode: EpisodeDetail
   m: Messages
+  onBilling: () => void
   onStart: (
     old: string,
     newer: string,
@@ -218,6 +255,7 @@ function ComparisonForm({
   const [quote, setQuote] = useState<{
     estimatedMinutes: number
     cachedVersionIds: string[]
+    allowanceExceeded?: boolean
     key: string
   } | null>(null)
   const quoteKey = `${old}:${newer}:${language}`
@@ -243,12 +281,16 @@ function ComparisonForm({
     setQuoteError(null)
     if (!old || !newer || old === newer) return
     let live = true
-    api<{ estimatedMinutes: number; cachedVersionIds: string[] }>("/comparisons/quote", "POST", {
-      episodeId: episode.id,
-      oldVersionId: old,
-      newVersionId: newer,
-      language,
-    })
+    api<{ estimatedMinutes: number; cachedVersionIds: string[]; allowanceExceeded?: boolean }>(
+      "/comparisons/quote",
+      "POST",
+      {
+        episodeId: episode.id,
+        oldVersionId: old,
+        newVersionId: newer,
+        language,
+      },
+    )
       .then((value) => {
         if (live) setQuote({ ...value, key: quoteKey })
       })
@@ -260,7 +302,7 @@ function ComparisonForm({
     }
   }, [episode.id, old, newer, language, quoteRetry])
   async function submit() {
-    if (busy || !quoteReady || !old || !newer || old === newer) return
+    if (busy || !quoteReady || quote?.allowanceExceeded || !old || !newer || old === newer) return
     setPending("start")
     try {
       const lines = requests
@@ -396,11 +438,27 @@ function ComparisonForm({
             {quote.cachedVersionIds.length}
           </p>
         )}
+        {quoteReady && quote?.allowanceExceeded && (
+          <div className="quota-warning">
+            <ErrorMessage m={m} error="subscription_limit" />
+            <button type="button" onClick={onBilling}>
+              {m.planUsage}
+            </button>
+          </div>
+        )}
         <ActionButton
           className="primary"
           type="submit"
           loading={pending === "start"}
-          disabled={busy || !quoteReady || !old || !newer || old === newer || !!quoteError}
+          disabled={
+            busy ||
+            !quoteReady ||
+            !!quote?.allowanceExceeded ||
+            !old ||
+            !newer ||
+            old === newer ||
+            !!quoteError
+          }
           icon={<ChevronRight size={16} />}
         >
           {m.startComparison}
@@ -533,7 +591,7 @@ export default function Workspace() {
         authError={error}
       />
     )
-  return (
+  const content = (
     <WorkspaceContent
       key={user?.uid ?? "local"}
       user={user}
@@ -541,6 +599,13 @@ export default function Workspace() {
       locale={locale}
       setLocale={setLocale}
     />
+  )
+  return user ? (
+    <AccountGate key={user.uid} user={user} m={m} locale={locale} onLocale={setLocale}>
+      {content}
+    </AccountGate>
+  ) : (
+    content
   )
 }
 function WorkspaceContent({
@@ -577,6 +642,9 @@ function WorkspaceContent({
       null,
     ),
     [language, setLanguage] = useState<Language>("auto")
+  const [billingOpen, setBillingOpen] = useState(false)
+  const [billingReturn, setBillingReturn] = useState<string | null>(null)
+  const billingDialog = useRef<HTMLDialogElement>(null)
   const createDialog = useRef<HTMLDialogElement>(null),
     privacyDialog = useRef<HTMLDialogElement>(null),
     confirmDialog = useRef<HTMLDialogElement>(null)
@@ -585,7 +653,30 @@ function WorkspaceContent({
     const params = new URLSearchParams(location.search)
     setEpisodeId(params.get("episode"))
     setComparisonId(params.get("comparison"))
+    if (params.has("billing")) {
+      setBillingReturn(params.get("billing"))
+      setBillingOpen(true)
+    }
   }, [])
+  useEffect(() => {
+    if (billingOpen && !billingDialog.current?.open) billingDialog.current?.showModal()
+  }, [billingOpen])
+  function openBilling() {
+    setBillingReturn(null)
+    setBillingOpen(true)
+  }
+  function closeBilling() {
+    billingDialog.current?.close()
+  }
+  function billingClosed() {
+    setBillingOpen(false)
+    setBillingReturn(null)
+    const url = new URL(location.href)
+    if (url.searchParams.has("billing")) {
+      url.searchParams.delete("billing")
+      history.replaceState(null, "", url)
+    }
+  }
   const list = useCallback(async () => {
     const rows = await api<Episode[]>("/episodes")
     setEpisodes(rows)
@@ -831,6 +922,10 @@ function WorkspaceContent({
           {m.newEpisode}
         </button>
         <div className="sidebar-footer">
+          <button className="quiet sidebar-billing" aria-label={m.planUsage} onClick={openBilling}>
+            <CreditCard size={16} />
+            <span>{m.planUsage}</span>
+          </button>
           <button
             className="quiet"
             aria-label={m.privacy}
@@ -841,7 +936,7 @@ function WorkspaceContent({
           </button>
           <LocaleSelect locale={locale} label={m.interfaceLanguage} onChange={setLocale} />
         </div>
-        {user && <AccountProfile user={user} m={m} />}
+        {user && <AccountProfile user={user} m={m} locale={locale} />}
       </aside>
       <main className="workspace-main">
         <header className="workspace-header">
@@ -998,6 +1093,7 @@ function WorkspaceContent({
                   episode={detail}
                   m={m}
                   onStart={start}
+                  onBilling={openBilling}
                 />
               </div>
               <section className="panel history">
@@ -1083,6 +1179,16 @@ function WorkspaceContent({
           </ActionButton>
         </form>
       </dialog>
+      <dialog
+        ref={billingDialog}
+        className="billing-dialog"
+        aria-labelledby="billing-heading"
+        onClose={billingClosed}
+      >
+        {billingOpen && (
+          <BillingPanel m={m} locale={locale} returned={billingReturn} onClose={closeBilling} />
+        )}
+      </dialog>
       <dialog ref={privacyDialog}>
         <div className="dialog-heading">
           <h2>{m.privacy}</h2>
@@ -1095,7 +1201,9 @@ function WorkspaceContent({
           </button>
         </div>
         <p>{m.privacyText}</p>
-        <Link href="/privacy">{m.privacy}</Link>
+        <div className="policy-actions">
+          <LegalLinks locale={locale} m={m} />
+        </div>
       </dialog>
       <dialog
         ref={confirmDialog}

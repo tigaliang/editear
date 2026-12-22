@@ -19,6 +19,8 @@ before(async () => {
     const db = context.firestore()
     await setDoc(doc(db, "users/alice"), { id: "alice" })
     await setDoc(doc(db, "users/bob"), { id: "bob" })
+    await setDoc(doc(db, "users/deleting"), { id: "deleting", deleting: true })
+    await setDoc(doc(db, "users/deleting/comparisons/c1"), { processingStatus: "done" })
     await setDoc(doc(db, "users/alice/comparisons/c1"), {
       processingStatus: "done",
       reviewRevision: 0,
@@ -53,6 +55,7 @@ test("only verified owner may subscribe to a single comparison", async () => {
   )
   await assertFails(getDocs(collection(verified("alice"), "users/alice/comparisons")))
   await assertFails(getDoc(doc(verified("orphan"), "users/orphan/comparisons/c1")))
+  await assertFails(getDoc(doc(verified("deleting"), "users/deleting/comparisons/c1")))
   await assertFails(getDoc(doc(verified("alice"), "users/alice/comparisons/deleting")))
 })
 

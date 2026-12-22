@@ -1,17 +1,19 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
-import { Mail, CheckCircle2 } from "lucide-react"
+import { ArrowLeft, Mail, MailCheck } from "lucide-react"
 import {
   GoogleAuthProvider,
+  getAdditionalUserInfo,
   sendSignInLinkToEmail,
   signInWithEmailLink,
   signInWithPopup,
 } from "firebase/auth"
+import { track } from "../lib/analytics"
 import { auth, authEmulator, configured } from "../lib/api"
 import type { Messages } from "../lib/locale"
 import type { Locale } from "../lib/types"
-import { Brand, ErrorMessage, LocaleSelect } from "./brand"
+import { ErrorMessage } from "./brand"
+import { AccessFrame } from "./access-frame"
 import { ActionButton } from "./ui"
 
 const emailKey = "editear-signin-email"
@@ -33,7 +35,7 @@ function authError(error: unknown) {
 function workspaceUrl() {
   const url = new URL("/workspace", location.origin)
   const current = new URLSearchParams(location.search)
-  for (const key of ["episode", "comparison"]) {
+  for (const key of ["episode", "comparison", "billing"]) {
     const value = current.get(key)
     if (value) url.searchParams.set(key, value)
   }
@@ -78,10 +80,16 @@ export function Login({
       const instance = auth()
       instance.languageCode = locale === "zh" ? "zh-CN" : locale
       if (method === "google") {
-        await signInWithPopup(instance, new GoogleAuthProvider())
+        const credential = await signInWithPopup(instance, new GoogleAuthProvider())
+        track(getAdditionalUserInfo(credential)?.isNewUser ? "sign_up" : "login", {
+          method: "google",
+        })
         localStorage.removeItem(emailKey)
       } else if (emailLink) {
-        await signInWithEmailLink(instance, recipient, emailLink)
+        const credential = await signInWithEmailLink(instance, recipient, emailLink)
+        track(getAdditionalUserInfo(credential)?.isNewUser ? "sign_up" : "login", {
+          method: "email",
+        })
         localStorage.removeItem(emailKey)
         cleanLink()
       } else {
@@ -125,101 +133,122 @@ export function Login({
     }
   }, [emailLink])
 
-  return (
-    <main className="login-page">
-      <header>
-        <Brand />
-        <LocaleSelect locale={locale} onChange={onLocale} label={m.interfaceLanguage} />
-      </header>
-      <section className="panel login-card">
-        <h1>{emailLink ? m.confirmEmail : m.privateWorkspace}</h1>
-        <ErrorMessage
-          error={error || sessionError || (!configured ? "auth_unconfigured" : null)}
-          m={m}
-        />
-        {!emailLink && (
-          <>
-            <ActionButton
-              loading={pending === "google"}
-              disabled={pending !== null || !configured}
-              className="google-button"
-              icon={
-                <img className="google-icon" src="/google-g.png" width={18} height={18} alt="" />
-              }
-              onClick={() => void submit("google")}
-            >
-              {m.googleSignIn}
-            </ActionButton>
-            <div className="login-divider">
-              <span>{m.or}</span>
-            </div>
-          </>
-        )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void submit("email")
-          }}
-        >
-          <label className="field">
-            {m.email}
-            <input
-              type="email"
-              name="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              value={email}
-              disabled={pending !== null}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                setSentTo("")
-                setTestLink(null)
-                setError(null)
-              }}
-            />
-          </label>
-          <ActionButton
-            type="submit"
-            loading={pending === "email"}
-            disabled={pending !== null || !configured}
-            icon={<Mail size={17} aria-hidden="true" />}
-            className={emailLink ? "primary" : ""}
-          >
-            {emailLink ? m.completeSignIn : m.sendLink}
-          </ActionButton>
-        </form>
-        {sentTo && (
-          <div className="email-sent" role="status">
-            <CheckCircle2 size={18} aria-hidden="true" />
-            <span>
-              {authEmulator ? m.testEmailReady : m.checkEmail} <strong>{sentTo}</strong>
-            </span>
-          </div>
-        )}
+  if (sentTo && !emailLink) {
+    return (
+      <AccessFrame m={m} locale={locale} onLocale={onLocale}>
+        <div className="access-heading">
+          <MailCheck className="access-icon" size={20} aria-hidden="true" />
+          <h1>{m.checkInbox}</h1>
+          <p role="status">
+            {m.emailLinkSentCopy} <strong className="sent-address">{sentTo}</strong>
+          </p>
+        </div>
+        <ErrorMessage error={error} m={m} />
         {testLink && (
           <a className="button primary" href={testLink}>
             {m.openTestLink}
           </a>
         )}
-        {emailLink && (
-          <button
-            className="quiet"
-            disabled={pending !== null}
-            onClick={() => {
-              localStorage.removeItem(emailKey)
-              setError(null)
-              cleanLink()
-            }}
+        <ActionButton
+          loading={pending === "email"}
+          disabled={pending !== null}
+          onClick={() => void submit("email", sentTo)}
+        >
+          {m.resendSignInLink}
+        </ActionButton>
+        <button
+          className="text-link access-back"
+          disabled={pending !== null}
+          onClick={() => {
+            setSentTo("")
+            setTestLink(null)
+            setError(null)
+          }}
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          {m.useDifferentEmail}
+        </button>
+      </AccessFrame>
+    )
+  }
+
+  return (
+    <AccessFrame m={m} locale={locale} onLocale={onLocale}>
+      <div className="access-heading">
+        {emailLink && <Mail className="access-icon" size={20} aria-hidden="true" />}
+        <h1>{emailLink ? m.confirmEmail : m.privateWorkspace}</h1>
+        {emailLink && <p>{m.emailConfirmationCopy}</p>}
+      </div>
+      <ErrorMessage
+        error={error || sessionError || (!configured ? "auth_unconfigured" : null)}
+        m={m}
+      />
+      {!emailLink && (
+        <>
+          <ActionButton
+            loading={pending === "google"}
+            disabled={pending !== null || !configured}
+            className="google-button"
+            icon={<img className="google-icon" src="/google-g.png" width={18} height={18} alt="" />}
+            onClick={() => void submit("google")}
           >
-            {m.newSignInLink}
-          </button>
-        )}
-        <p className="small subtle">
-          {m.privacyShort} <Link href="/privacy">{m.privacy}</Link>
-        </p>
-      </section>
-    </main>
+            {m.googleSignIn}
+          </ActionButton>
+          <div className="login-divider">
+            <span>{m.or}</span>
+          </div>
+        </>
+      )}
+      <form
+        className="access-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit("email")
+        }}
+      >
+        <label className="field">
+          {m.email}
+          <input
+            type="email"
+            name="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            value={email}
+            disabled={pending !== null}
+            onChange={(event) => {
+              setEmail(event.target.value)
+              setSentTo("")
+              setTestLink(null)
+              setError(null)
+            }}
+          />
+        </label>
+        <ActionButton
+          type="submit"
+          loading={pending === "email"}
+          disabled={pending !== null || !configured || !email.trim()}
+          icon={emailLink ? undefined : <Mail size={17} aria-hidden="true" />}
+          className={emailLink ? "primary" : ""}
+        >
+          {emailLink ? m.completeSignIn : m.sendLink}
+        </ActionButton>
+      </form>
+      {emailLink && (
+        <button
+          className="text-link access-back"
+          disabled={pending !== null}
+          onClick={() => {
+            localStorage.removeItem(emailKey)
+            setError(null)
+            cleanLink()
+          }}
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          {m.newSignInLink}
+        </button>
+      )}
+    </AccessFrame>
   )
 }

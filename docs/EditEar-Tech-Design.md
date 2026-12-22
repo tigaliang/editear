@@ -380,6 +380,14 @@ gs://<private-bucket>/{uid}/comparisons/{comparisonId}/
 
 额度按需分析的新音频分钟核算，已缓存且配置相同的旧版复用不重复计入转录用量。每版、每分析配置的完整转录资产完成后事务记录已消耗分钟与去重标识，即使另一版分析失败，也结算已完成的资产；未完成转录块和局部复识别及后台内部重试计入系统成本预算。用户提交前获得明确的预计额度，失败、取消和重复提交的结算幂等，手动重试同样受活动任务并发上限约束。后端汇总 OpenRouter `usage.cost`、音频秒数、token 用量和 generation ID，与 OpenRouter Activity 账单核对，为环境、用户和单比较配置费用上限。OpenRouter key 设置相应用量限制与预算告警。账单实验对应 PRD §8。
 
+### 7.4 订阅支付与用量
+
+- Free 首次 30 分钟，Creator $19/月、每个已付款账单周期 600 分钟，Studio $49/月、每个已付款账单周期 2,000 分钟。按 Firebase UID 隔离；账单周期以 Stripe Subscription Item 的起止时间为准。取消在周期末生效，订阅失效回到原 Free 账本，付费周期不可结转。
+- 后端 `BillingService` 创建 Stripe Customer、Hosted Checkout Session 与 Customer Portal Session，使用服务端白名单中的两档 Price 和 Portal ID，事务保存操作幂等键。Checkout 不启用自动税费，Sandbox 使用普通 Stripe Payments。生产税务配置及商户信息需另行确认。
+- Stripe 签名 Webhook 验证事件和模式，并查询 Stripe 最新 Subscription 与 Invoice，核验客户、UID、Price 及状态；事件去重和同步序号防止重复或旧回调覆盖状态。客户端不能直接写入账单与额度；Checkout 或 Portal 返回时可主动同步。
+- `users/{uid}/billing/state` 存订阅状态，`allowances/{bucket}` 存毫秒级已用及预留用量，按 Free 或订阅周期计算。Creator 与 Studio 即时切换时保持同一订阅周期账本，保留已用和预留分钟；Stripe 即时按比例出账并确认付款，降档后剩余额度最低为 0。创建和重试比较在事务中预留预计用量；成功转录资产记录实际时长，任务终态结清，未完成部分释放。每日转录、任务与并发上限继续作为系统保护。
+- API 以 `EDIT_EAR_BILLING_ENABLED` 控制启用。`STRIPE_API_KEY`、`STRIPE_WEBHOOK_SECRET` 仅服务端使用，Price、Portal ID 和返回 origin 由环境配置；本地验收必须使用 Sandbox key 与 Firebase Auth Emulator，按真实模拟 UID 隔离。远端生产与测试的 Stripe 配置、事件入口及数据应独立。
+
 ## 8. 权限、隐私与文件生命周期
 
 - **API 鉴权**：Cloud Run API 允许公网请求进入应用层。FastAPI 使用 Firebase Admin SDK 验证业务请求的用户 ID Token、有效期、issuer/audience 等，并检查资源 uid。`/internal/dispatch` 与 `/internal/recover` 使用独立的 Google OIDC 鉴权依赖，验证签名、issuer、有效期、固定 API URL 受众（`EDIT_EAR_API_URL`）和 `editear-invoker` 服务账号的不可变数字 subject（`EDIT_EAR_INVOKER_SUB`）。业务用户 Token、其他服务账号、伪造调度请求头均无法通过内部接口鉴权。本地开发模式禁用云端调度接口。[Cloud Run 终端用户鉴权](https://docs.cloud.google.com/run/docs/authenticating/end-users) · [Google 服务账号 ID Token](https://docs.cloud.google.com/docs/authentication/token-types)
@@ -436,7 +444,7 @@ env:
     value: editear-prod
 ```
 
-公开 Firebase Web 配置和 API 基址可通过环境配置进入客户端。私密 token 仅在负责调用的后端 Secret Manager 中设置。使用独立 development/staging/prod Firebase/GCP 项目隔离账号、bucket、数据库、任务、额度及测试媒体，环境配置采用 `apphosting.<env>.yaml` 或各环境的后端配置。[App Hosting 配置](https://firebase.google.com/docs/app-hosting/configure) · [多环境](https://firebase.google.com/docs/app-hosting/multiple-environments)
+公开 Firebase Web 配置和 API 基址可通过环境配置进入客户端。私密 token 仅在负责调用的后端 Secret Manager 中设置。只维护本地开发和 Production：本地使用 SQLite、本地媒体目录、`demo-editear` Firebase Auth/Firestore Emulator 及 Stripe Sandbox；Production 使用独立 Firebase/GCP 项目 `editear-prod` 和 Stripe Live。唯一云端前端环境配置为 `frontend/apphosting.yaml`。[App Hosting 配置](https://firebase.google.com/docs/app-hosting/configure) · [多环境](https://firebase.google.com/docs/app-hosting/multiple-environments)
 
 ### 9.3 Cloud Run
 
@@ -449,9 +457,9 @@ env:
 
 | 触发 | 动作 |
 |---|---|
-| PR | Schema 及单元测试、前后端集成、四语端到端核心流程，部署独立 staging 用于验收 |
-| 合并 frontend | App Hosting 构建与 staging rollout，验证后发布到 production |
-| 合并 backend | 构建并固定镜像 digest；Cloud Run staging 服务与 Jobs 更新，运行回归后发布 |
+| PR | Schema 及单元测试、前后端集成、四语端到端核心流程，通过本地隔离测试数据验收 |
+| 合并 frontend | 本地构建和前端回归通过后 rollout 至 Production App Hosting |
+| 合并 backend | 构建并固定镜像 digest；本地运行回归后更新 Production Cloud Run Service 和 Job |
 | 模型、OpenRouter 端点/路由配置或阈值变化 | 检查能力与隐私策略，固定四语测试集对比基线（§10）、记录运行成本与版本，达标后升级生产配置 |
 
 生产发布保留可回滚的 API/worker 镜像和固定模型配置。新模型生成新结果，已审核历史继续对应原分析版本。迁移采用兼容性 schema 演进。
@@ -493,33 +501,34 @@ PRD §9.2 定义全部门槛，其中每语实质改动召回率 ≥95%、关键
 仓库包含 Next.js 工作台和营销页、FastAPI API、OpenRouter 独立分块转录、音频解码和双轴波形、时间戳文本差异、声学映射和局部复识别、可配置 CTC 强制对齐、修改要求关联、人工审核修订和验收快照、反馈报告、数据删除和 Cloud Run/Firebase 部署适配。前端采用 CSS Variables 与原生媒体元素，云端订阅自身 Firestore 比较状态，断开连接时通过 API 轮询，本地开发直接使用 API。
 
 - **本地开发与测试**：SQLite 私有数据目录、与云端一致的路由契约、可续传上传和后台任务循环，支持不配置云端资源即可启动界面；真实转录需要 OpenRouter 凭证。
+- **订阅与额度**：本地 Sandbox 验证 Checkout Session 创建、重复请求复用、真实测试订阅付款、签名 Webhook 发放套餐额度、周期末取消、立即取消后回到 Free、Portal Session 创建，以及首次音频真实转录结算、缓存重复比较零额外用量和超额请求 429。Studio 已通过 Stripe 托管 Checkout 测试卡支付与 Portal 实际双向切换及周期末取消；真实音频扣除 0.27 分钟后切换套餐仍保留该用量，缓存复用不重复扣除。远端应用支付尚未开放。
 - **云端适配**：Firebase Admin 鉴权、Firestore 元数据、私有 Cloud Storage 直传及短期签名 URL、Cloud Tasks、Cloud Run Jobs、恢复调度；使用任务 attempt/执行 lease、版本配置级缓存 lease、全局执行槽位、用户分钟额度预留及幂等结算。
 - **分析链路**：30 秒核心转录窗口与两侧 1 秒上下文、词/段时间戳校验、分块缓存、250 毫秒局部失配特征，以及独立的高分辨率锚点索引。索引使用 25 毫秒步长、100 毫秒平滑归一化频带特征，通过局部敏感哈希找出候选，验证 1 秒局部特征并进行有界单调序列搜索，在候选明确或有邻近一致支持时保留中心 500 毫秒的对应关系。只有双版中出现在相应区间且三词内容一致、词时间偏差不超过 250 毫秒的词锚点才约束文本 diff；证据过少时直接进行文本比较。移动候选由文本比较识别。支持保守数字等价规范化、关键内容局部复识别、可配置固定哈希 ONNX CTC 模型。已完成可疑差异与无法判断区域输出；检测置信等级、阈值、非单调声学映射和非相同录音的可靠语音覆盖率待独立评测校准。
 - **审核工作台**：节目和不可变版本、语种设置及重分析、双版实际时间轴和选中片段缩放循环、完整转录、证据和备注、修改要求候选/关联与跨轮复用、人工确认和待修改结论、独立结果的验收与反馈快照，以及四语界面和报告。
 - **隐私与恢复**：云端可续传会话凭证仅保存在受限后端记录，客户端仅保存版本提交标识和文件校验值。创建响应丢失时重放同一提交编号；浏览器会在会话丢失后查询本节目相同文件的未完成版本，按服务端实际接收的字节数续传。云端核验原始对象大小、完整内容与 generation，worker 下载原始文件时使用 generation 前置条件。过期版本无法继续上传，失效上传不会被作为分析输入。FFmpeg/ffprobe 限制为首发四种媒体格式对应的 demuxer。删除时取消上传、使任务失效、删除关联内容并调度复查；定期清理 90 天过期媒体，保留节目级转录直到主动删除。
-- **发布交付**：锁定 Python/Node 依赖、CPU worker 容器、staging/production 部署脚本、CI、Firestore 规则和模拟器测试、四语自动化核心流程以及真实评测、商业验证的发布门禁。
+- **发布交付**：锁定 Python/Node 依赖、CPU worker 容器、Production 部署脚本、CI、Firestore 规则和模拟器测试、四语自动化核心流程以及真实评测、商业验证的发布门禁。
 
 ### 11.1 已运行的工程验证
 
 | 范围 | 验证状态 |
 |---|---|
 | 后端业务与数据 | 使用锁定依赖完成 API、实际音频解码/Range、四语数字规则、CTC 路径算法、版本复用、审核修订/结论、过期删除、额度及跨账户访问测试；Firestore Emulator 元数据事务路径通过。 |
-| Firestore 规则 | 使用真实 Emulator 验证自有已验证账号单文档订阅、跨账户/匿名/未验证账号禁止、禁止客户端修改分析数据与内部用量/上传会话记录读取；生产 IAM 仍需 staging 复核。 |
+| Firestore 规则 | 使用真实 Emulator 验证自有已验证账号单文档订阅、跨账户/匿名/未验证账号禁止、禁止客户端修改分析数据与内部用量/上传会话记录读取；生产 IAM 仍需在 Production 复核。 |
 | 前端 | TypeScript 与 Next.js 生产构建通过，四语 Playwright 完整上传、分析、试听、修改确认和验收流程以及桌面/移动营销页测试通过。测试 STT 使用受控响应。 |
 | 试听与反馈 | 浏览器测试覆盖实际音频删除锚点跳转、片段直达音频末尾后的循环、媒体 URL 续期后的播放位置及转录响应乱序；四语报告测试覆盖版本时间码、亚秒定位锚点、UTC 日期及遗留修改要求的关联证据。 |
 | 可续传与用量 | 浏览器测试模拟创建响应丢失、已接收 4 MiB 后断网以及清空会话后恢复，服务端只建立一个版本；SQLite 与 Firestore Emulator 验证幂等提交、完整文件校验及重复完成；分析失败只结算已完整完成的版本，重复分析复用。 |
 | 关键挑战集 | 已在本地生成并验证 40 对合成音频，共 400 个关键改动事件（每语 100 个）；完整挑战集的真实 OpenRouter 检测尚未运行。 |
 | 本地真实模型接入 | 已使用本地 OpenRouter 凭证及 `openai/whisper-large-v3` 跑通四语短合成语音对比，均正确自动识别语种并检出预设金额替换（英/西/葡 2→20 百万，中文 200→2000 万元）。英文一次请求失败后复用已处理旧版重试成功；葡语额外输出两处待核听区域。所有样本使用真实模型转录及局部复识别。该结果仅验证集成链路，四语正式准确率仍需独立评测。 |
 | 声学对齐专项诊断 | 40 对合成音频具有已知相同 PCM 片段边界。以时间偏移误差 ≤ 100 毫秒为准，英语、西语、葡语、中文共享片段时长的正确锚点覆盖率分别由 2.1%、0.9%、1.1%、4.0% 提升至 25.3%、23.1%、22.7%、32.4%；已输出锚点中偏离对应区间的时长占比分别由 69.3%、78.6%、78.4%、38.5% 降至 0.5%、1.2%、3.6%、1.5%。该诊断用于调参与回归，评估的是声学锚点局部对应关系。 |
-| 长音频资源诊断 | 本机两版合成语音接近 180 分钟（旧版 179 分钟，新版延迟 375 毫秒），实际解码、波形、声学特征及对应区间计算共 114.1 秒；Python 进程峰值常驻内存约 680 MiB。该诊断未提交模型转录请求，云端执行时间及整体费用仍需 staging 实测。 |
-| 发布容器 | Linux/amd64 完整镜像构建通过，使用非 root 用户验证 ffprobe 7.1.6、FastAPI 和 ONNX Runtime 1.32.0 导入；云端执行、权限及资源用量仍需 staging。 |
-| staging 基础设施 | `editear-42daa`（`us-central1`）现有部署采用原 API、独立 dispatcher 和 worker Job 架构，已部署 Firebase Authentication、Firestore 规则、App Hosting、Cloud Tasks、Cloud Scheduler 和私有媒体存储。OpenRouter key 通过 Secret Manager 固定版本注入 worker，模型 `openai/whisper-large-v3` 路由限定为 `deepinfra/us`。API 健康检查、前端主页和工作台路由，以及实际站点 origin 的 CORS 预检通过。 |
-| staging 云端核心流程 | 使用独立临时 Firebase 测试账号和两段约 5 秒的英文合成语音成功运行 GCS 续传接口、Cloud Tasks 分发、Cloud Run Job 真实 OpenRouter 转录及比较，准确识别 `12 million` → `13 million`。两个版本的签名媒体 Range 请求返回 206，人工审核、验收报告和删除节目成功。测试账号已删除。 |
-| 本地后端架构合并 | 调度和恢复模块已接入 API，保留独立 Worker Job。本地以测试签名证书、模拟 Google Cloud 客户端及真实 Firestore Emulator 验证 OIDC 鉴权、确定名任务、重复/失效 attempt 去重、恢复派发及取消执行。后端全部 48 项测试通过，部署脚本的新建和现有环境迁移路径均通过模拟命令验证。合并版待 staging 验收与旧服务迁移。 |
-| 本地登录与交互体验 | 本地可选连接 `demo-editear` Auth Emulator，覆盖 Email Link 同浏览器自动完成、跨浏览器邮箱确认、账号资料、退出及首页登录状态；云端正常使用 Firebase Auth。模拟器仅在本地模式启用。实际邮件投递和真实 Google OAuth 的新版 staging 验收待更新部署后执行。 |
-| 真实返稿、端点及试点 | 本地 OpenRouter 已接入，staging 英文合成语音核心任务链通过；真实四语返稿评测、授权真实返稿及商业试点仍需完整验收。未完成之前发布门禁维持不通过。 |
+| 长音频资源诊断 | 本机两版合成语音接近 180 分钟（旧版 179 分钟，新版延迟 375 毫秒），实际解码、波形、声学特征及对应区间计算共 114.1 秒；Python 进程峰值常驻内存约 680 MiB。该诊断未提交模型转录请求，云端执行时间及整体费用仍需 Production 实测。 |
+| 发布容器 | Linux/amd64 完整镜像构建通过，使用非 root 用户验证 ffprobe 7.1.6、FastAPI 和 ONNX Runtime 1.32.0 导入；云端执行、权限及资源用量仍需 Production 验收。 |
+| Production 基础设施 | `editear-prod`（`us-central1`）已部署 Firebase Auth、Firestore 规则、App Hosting、Cloud Run API 和 Worker Job、Cloud Tasks、Cloud Scheduler 及私有媒体存储。API 健康检查、鉴权、CORS、调度任务实际返回 200。Stripe Live 两档订阅、独立 Secret Manager 密钥及 Webhook 已配置，临时测试账号确认 Free 30 分钟额度，签名验证及无效签名拒绝均通过。正式自定义域名 DNS 已配置，TLS 状态需以实际 HTTPS 验收为准。历史 Staging 项目已关闭和解除计费。 |
+| 历史云端核心流程 | 2026-12-21 在已关闭的预发布环境，使用临时 Firebase 测试账号和两段约 5 秒的英文合成语音成功运行 GCS 续传、任务分发、Cloud Run Job 真实 OpenRouter 转录及比较，准确识别 `12 million` → `13 million`。两个版本的签名媒体 Range 请求返回 206，人工审核、验收报告和删除节目成功。测试账号已删除；Production 完整云端工作流仍需实测。 |
+| 本地后端架构合并 | 调度和恢复模块已接入 API，保留独立 Worker Job。本地以测试签名证书、模拟 Google Cloud 客户端及真实 Firestore Emulator 验证 OIDC 鉴权、确定名任务、重复/失效 attempt 去重、恢复派发及取消执行。后端全部 48 项测试通过，部署脚本的新建和现有环境迁移路径均通过模拟命令验证。合并版已部署 Production，自动恢复接口实际返回 200。 |
+| 本地登录与交互体验 | 本地可选连接 `demo-editear` Auth Emulator，覆盖 Email Link 同浏览器自动完成、跨浏览器邮箱确认、账号资料、退出及首页登录状态；云端正常使用 Firebase Auth。模拟器仅在本地模式启用。Production Google 和 Email Link 登录已配置，实际邮件投递和真实 Google OAuth 仍需验收。 |
+| 真实返稿、端点及试点 | 本地 OpenRouter 已接入，历史预发布环境英文合成语音核心任务链通过；真实四语返稿评测、授权真实返稿及商业试点仍需完整验收。未完成之前发布门禁维持不通过。 |
 
-**当前验收边界**：受控转录和合成音频自动化可以验证端到端产品行为，真实语音的实质/关键改动召回、误报、语种准确率、可靠语音覆盖、试听定位和人工投入须使用 PRD §9.2 要求的授权样本独立测量。声学和 CTC 权重及阈值仍待与实际 OpenRouter 端点一起选定、校准。独立 staging 需验证 IAM、认证、实际媒体生命周期、模型数据政策、安全、恢复及成本；试点付费与再次使用须实际验证。公开发布由 [四语评测门禁](../evaluation/README.md) 和 [部署验收](../deploy/README.md) 控制。
+**当前验收边界**：受控转录和合成音频自动化可以验证端到端产品行为，真实语音的实质/关键改动召回、误报、语种准确率、可靠语音覆盖、试听定位和人工投入须使用 PRD §9.2 要求的授权样本独立测量。声学和 CTC 权重及阈值仍待与实际 OpenRouter 端点一起选定、校准。Production 需继续验证 IAM、认证、实际媒体生命周期、模型数据政策、安全、恢复及成本；试点付费与再次使用须实际验证。公开发布由 [四语评测门禁](../evaluation/README.md) 和 [部署验收](../deploy/README.md) 控制。
 
 ## 参考资料
 
@@ -530,3 +539,13 @@ PRD §9.2 定义全部门槛，其中每语实质改动召回率 ≥95%、关键
 - [Cloud Run Jobs](https://docs.cloud.google.com/run/docs/execute/jobs) · [Cloud Run Jobs GPU](https://docs.cloud.google.com/run/docs/configuring/jobs/gpu) · [Cloud Run 定价](https://cloud.google.com/run/pricing)
 - [Cloud Run 终端用户鉴权](https://docs.cloud.google.com/run/docs/authenticating/end-users) · [GCS 续传](https://docs.cloud.google.com/storage/docs/resumable-uploads) · [GCS 签名 URL](https://docs.cloud.google.com/storage/docs/access-control/signed-urls)
 - [Firebase App Hosting 配置](https://firebase.google.com/docs/app-hosting/configure) · [多环境](https://firebase.google.com/docs/app-hosting/multiple-environments)
+
+## 12. 正式运营、账号与分析
+
+- `/v1/account` 返回版本化条款状态，`/v1/account/terms` 保存版本与接受时间；业务 API 验证 Firebase 邮箱和条款状态。工作台在进入前展示四语政策和确认界面。
+- `/v1/account/export` 导出账号、节目及版本元数据、修改要求、对比、审核、报告和转录。原始媒体在保留期内通过经鉴权的短时效签名 URL 下载。
+- `/v1/account` DELETE 需要近期 Firebase 身份验证及明确确认。账户标记阻止新任务及 Firestore 直接读取，关闭 Stripe Checkout 并删除 Stripe Customer（终止订阅），清理 Storage 及 Firestore 子树，最后从 Firebase Auth 删除用户。重试由既有恢复调度器处理，保留短期最小删除标记以清理延迟产生的对象。API 服务账号仅新增 `firebaseauth.users.delete` 所需自定义角色。支付凭证及法定财务记录按 Stripe 与适用义务保留。
+- GA4 使用 Firebase Production 项目关联的 VoyCrew 属性及专用 Web 流。前端标签仅在统计同意后加载，禁止广告用途及增强型衡量，手工发送已允许的产品事件和无查询串页面路径。拒绝时删除统计 Cookie，并撤销存储的统计客户端标识。Local Dev 事件仅写入本地 dataLayer。
+- 付款统计通过 Stripe `invoice.paid` 与账单编号去重，在账单事务内记录待发送事件。恢复任务在再次检查已同意统计后，通过 GA4 Measurement Protocol 提交 `purchase`，重试与实际付款状态独立。`GA_API_SECRET` 仅存 Production Secret Manager，由 API 专用账号访问。
+- 公共站以英语根路径及 `/es`、`/pt`、`/zh` 提供预渲染页面，公开政策独立路由。每页 canonical、hreflang 与各语 sitemap 指向主域名，Open Graph 生成品牌分享图，首页包含 SoftwareApplication JSON-LD。工作台和 Local Dev 使用禁止索引配置。
+- Production Cloud Billing 按 HKD 390（约 USD 50）月预算设置 50%、90%、100% 实际支出告警；Cloud Monitoring 检查网站及 API HTTPS 可用性并跟踪 Cloud Run 服务 5xx、worker 失败及 Stripe Webhook 5xx，通过项目负责人邮箱通知。

@@ -49,6 +49,8 @@ def claim(store, uid, comparison_id, attempt):
     execution = uuid4().hex
 
     def update(transaction):
+        if (transaction.get(user_path(uid)) or {}).get("deleting"):
+            return None
         row = transaction.get(path)
         if (
             not row
@@ -90,6 +92,8 @@ def process(uid, comparison_id, attempt, store=None, objects=None):
 
     def mutate(*, completed_asset=None, **values):
         def change(transaction):
+            if (transaction.get(user_path(uid)) or {}).get("deleting"):
+                return False
             lease_path = active_asset
             current = transaction.get(path)
             if (
@@ -132,6 +136,8 @@ def process(uid, comparison_id, attempt, store=None, objects=None):
                     reservation["processedMinutes"] = (
                         reservation.get("processedMinutes", 0) + minutes
                     )
+                    if "billing" in reservation:
+                        reservation["billing"]["processedMs"] += round(minutes * 60_000)
                     version["chargedAnalysisConfigs"] = [*charged, configuration_key]
                     transaction.set(
                         version_path(uid, row["episodeId"], version_id), version
@@ -518,6 +524,8 @@ def process(uid, comparison_id, attempt, store=None, objects=None):
 
 def pending(store):
     for user in store.list("users"):
+        if user.get("deleting"):
+            continue
         uid = user["id"]
         for row in store.list(f"{user_path(uid)}/comparisons"):
             if row["processingStatus"] == "queued" or (

@@ -5,24 +5,24 @@ runConfig:
   cpu: 1
   memoryMiB: 512
 env:
-  - variable: NEXT_PUBLIC_APP_ENV
-    value: "staging"
-    availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_LOCAL_MODE
     value: "false"
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_API_BASE_URL
-    value: "https://editear-api-992409599290.us-central1.run.app"
+    value: "https://api.editear.com"
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
-    value: "editear-42daa"
+    value: "editear-prod"
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-    value: "editear-42daa.firebaseapp.com"
+    value: "editear-prod.firebaseapp.com"
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_FIREBASE_APP_ID
-    value: "1:992409599290:web:1fc653942b4c1597e82403"
+    value: "1:769366284206:web:6d9142be6375991f139a3f"
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
-    value: "AIzaSyDEo3NI80d6c_8__OhY764aPHOXWbtIfwc"
+    value: "AIzaSyDVaYpohTE3LqL1hgrDKlBlVGR9qwx-YHs"
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_GA_MEASUREMENT_ID
+    value: "G-FZ7D77FS8S"
     availability: [BUILD, RUNTIME]

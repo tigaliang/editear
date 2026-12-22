@@ -1,6 +1,6 @@
 # 四语评测
 
-依据 PRD §9.2，为英语、西语、葡语、中文分别准备至少 20 组经授权的真实返稿，以及包含至少 100 个关键事件的可控挑战集。只在专用测试环境处理已授权的录音。音频、真实转录和实际评测 manifest 保存于私有存储，不提交仓库。
+依据 PRD §9.2，为英语、西语、葡语、中文分别准备至少 20 组经授权的真实返稿，以及包含至少 100 个关键事件的可控挑战集。只在本地隔离的评测环境处理已授权的录音。音频、真实转录和实际评测 manifest 保存于私有存储，不提交仓库。
 
 `manifest.example.json` 是未通过验收的空模板。一个样本的标注结构如下（仅说明字段）：
 
@@ -52,7 +52,7 @@ PYTHONPATH=backend backend/.venv/bin/python evaluation/acoustic_diagnostic.py ev
 
 诊断使用已知的共享 PCM 区间及 100 毫秒偏移容差，报告锚点覆盖、偏离区间时长比例及中心位置精度，满足独立的调参与回归需求。实质内容召回和人工听审仍按完整门禁测量。
 
-以下命令从同一个合成集构造两版接近 180 分钟的录音，执行实际解码、波形与声学特征提取、双版匹配，并报告用时及 Python 进程峰值常驻内存。执行时需预留约 2 GiB 临时磁盘空间。可通过 `--minutes 1` 快速验证命令；正式资源评估仍需使用 staging 的相同 CPU、内存及真实模型配置。
+以下命令从同一个合成集构造两版接近 180 分钟的录音，执行实际解码、波形与声学特征提取、双版匹配，并报告用时及 Python 进程峰值常驻内存。执行时需预留约 2 GiB 临时磁盘空间。可通过 `--minutes 1` 快速验证命令；正式资源评估仍需使用 Production 对应的 CPU、内存及真实模型配置。
 
 ```bash
 PYTHONPATH=backend backend/.venv/bin/python evaluation/long_audio_diagnostic.py evaluation/challenge-data/manifest.json

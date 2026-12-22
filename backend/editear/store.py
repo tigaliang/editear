@@ -72,6 +72,12 @@ class LocalStore:
     def set(self, path, value):
         return self.transact(lambda t: t.set(path, value))
 
+    def purge_children(self, path):
+        prefix = path + "/"
+        self.transact(lambda tx: tx.db.execute(
+            "DELETE FROM docs WHERE substr(path,1,?)=?", (len(prefix), prefix)
+        ))
+
 
 class FirestoreTransaction:
     def __init__(self, db, transaction):
@@ -116,6 +122,10 @@ class FirestoreStore:
 
     def set(self, path, value):
         self.db.document(path).set(value)
+
+    def purge_children(self, path):
+        for collection in self.db.document(path).collections():
+            self.db.recursive_delete(collection)
 
 
 class LocalObjects:
@@ -162,6 +172,10 @@ class LocalObjects:
         if path.is_dir():
             for file in path.rglob("playback.m4a"):
                 file.unlink(missing_ok=True)
+
+    def transcript_keys(self, prefix):
+        for path in self.path(prefix).rglob("transcript.json"):
+            yield path.relative_to(self.root).as_posix()
 
     def get_json(self, key):
         return json.loads(self.path(key).read_text()) if self.exists(key) else None
@@ -240,6 +254,11 @@ class CloudObjects:
                 except NotFound:
                     pass
 
+    def transcript_keys(self, prefix):
+        for blob in self.client.list_blobs(self.bucket, prefix=prefix):
+            if blob.name.endswith("/transcript.json"):
+                yield blob.name
+
     def get_json(self, key):
         blob = self.bucket.blob(key)
         return json.loads(blob.download_as_bytes()) if blob.exists() else None
@@ -292,9 +311,10 @@ class CloudObjects:
         if result.status_code not in {204, 404, 410, 499}:
             raise RuntimeError("upload_cancel_failed")
 
-    def signed_url(self, key):
+    def signed_url(self, key, filename=None):
         import google.auth
         from google.auth.transport.requests import Request
+        from urllib.parse import quote
 
         credentials, _ = google.auth.default()
         credentials.refresh(Request())
@@ -304,6 +324,7 @@ class CloudObjects:
             method="GET",
             service_account_email=os.environ["EDIT_EAR_SIGNER_EMAIL"],
             access_token=credentials.token,
+            response_disposition=f"attachment; filename*=UTF-8''{quote(filename, safe='')}" if filename else None,
         )
 
 

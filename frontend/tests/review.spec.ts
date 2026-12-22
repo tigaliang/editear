@@ -301,6 +301,14 @@ test("landing works on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/")
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  const plans = page.locator(".plan-card")
+  await expect(plans).toHaveCount(3)
+  await expect(plans.filter({ hasText: en.studioPlan })).toContainText("$49")
+  await expect(plans.filter({ hasText: en.studioPlan })).toContainText(en.studioPlanBody)
+  await expect(page.getByRole("link", { name: en.subscribeStudio })).toHaveAttribute(
+    "href",
+    "/workspace?billing=studio",
+  )
   if (process.env.EDIT_EAR_CAPTURE)
     await page.screenshot({ path: test.info().outputPath("mobile.png"), fullPage: true })
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
@@ -327,6 +335,7 @@ test("loading actions stay disabled and the marketing footer is distinct", async
     await page.locator(".site-footer").evaluate((e) => getComputedStyle(e).backgroundColor),
   ).not.toBe(await page.locator("body").evaluate((e) => getComputedStyle(e).backgroundColor))
   await page.getByLabel(zh.interfaceLanguage).selectOption("en")
+  await expect(page.getByLabel(en.interfaceLanguage)).toBeVisible()
   await page.goto("/workspace")
   await page.getByRole("button", { name: en.newEpisode, exact: true }).last().click()
   await page.getByLabel(en.episodeName).fill("Loading state check")
@@ -352,13 +361,9 @@ test("loading actions stay disabled and the marketing footer is distinct", async
   expect(creates).toBe(1)
 })
 
-test("environment label is shown only for staging", async ({ page }) => {
-  const count = process.env.NEXT_PUBLIC_APP_ENV === "staging" ? 1 : 0
+test("brand is visible on the main routes", async ({ page }) => {
   for (const path of ["/", "/privacy", "/workspace"]) {
     await page.goto(path)
     await expect(page.locator(".brand").first()).toBeVisible()
-    await expect(page.locator(".environment-badge")).toHaveCount(count)
-    if (count) await expect(page.locator(".environment-badge")).toHaveText("Staging")
-    await expect(page.locator("footer .environment-badge")).toHaveCount(0)
   }
 })
