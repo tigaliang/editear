@@ -102,13 +102,6 @@ function VersionList({
     <section className="panel version-panel">
       <div className="panel-heading">
         <h2>{m.versions}</h2>
-        <ActionButton
-          loading={progress !== null}
-          icon={<Plus size={16} />}
-          onClick={() => input.current?.click()}
-        >
-          {m.upload}
-        </ActionButton>
         <input
           hidden
           ref={input}
@@ -132,7 +125,7 @@ function VersionList({
         {progress === null ? (
           <>
             <button className="upload-target" onClick={() => input.current?.click()}>
-              <Upload size={20} />
+              <Upload size={16} />
               {m.upload}
             </button>
             <span className="small subtle">{m.uploadHint}</span>
@@ -366,7 +359,7 @@ function ComparisonForm({
           </label>
           <button
             type="button"
-            className="icon-button swap"
+            className="icon-button quiet swap"
             disabled={busy}
             onClick={() => {
               setOld(newer)
@@ -992,6 +985,7 @@ function WorkspaceContent({
                       disabled={pending !== null}
                     />
                     <ActionButton
+                      className="quiet"
                       loading={pending === "start"}
                       disabled={pending !== null}
                       onClick={() =>
@@ -1143,7 +1137,7 @@ function WorkspaceContent({
         <div className="dialog-heading">
           <h2>{m.newEpisode}</h2>
           <button
-            className="icon-button"
+            className="icon-button quiet"
             disabled={pending === "create"}
             onClick={() => createDialog.current?.close()}
             aria-label={m.close}
@@ -1193,7 +1187,7 @@ function WorkspaceContent({
         <div className="dialog-heading">
           <h2>{m.privacy}</h2>
           <button
-            className="icon-button"
+            className="icon-button quiet"
             onClick={() => privacyDialog.current?.close()}
             aria-label={m.close}
           >
@@ -1214,7 +1208,7 @@ function WorkspaceContent({
         <div className="dialog-heading">
           <h2>{m.delete}</h2>
           <button
-            className="icon-button"
+            className="icon-button quiet"
             disabled={pending === "delete"}
             onClick={() => confirmDialog.current?.close()}
             aria-label={m.close}

@@ -463,24 +463,14 @@ mark {
 }
 .supported-languages {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px 16px;
   flex-wrap: wrap;
   padding-block: 16px 28px;
   font-size: 0.8125rem;
   color: var(--subtle);
 }
-.supported-languages span:last-child {
-  color: var(--muted);
-}
-.workflow {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: clamp(32px, 6vw, 84px);
-  padding-block: 64px;
-  border-top: 1px solid var(--hairline);
-}
-.workflow > h2,
 .pricing-heading h2 {
   font-size: clamp(1.75rem, 1.15rem + 1.55vw, 2.6rem);
   font-weight: 560;
@@ -488,33 +478,6 @@ mark {
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
-.workflow-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.workflow-steps li {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  padding-block: 21px;
-  border-top: 1px solid var(--hairline);
-}
-.workflow-steps li:first-child {
-  padding-top: 0;
-  border: 0;
-}
-.workflow-number {
-  color: var(--subtle);
-  padding-top: 3px;
-}
-.workflow-steps h3 {
-  font-size: 1.05rem;
-  font-weight: 580;
-  margin-bottom: 7px;
-}
-.workflow-steps p,
 .pricing-heading p {
   color: var(--muted);
   font-size: 0.9375rem;
@@ -585,10 +548,14 @@ mark {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.episode-nav button {
+  font-weight: 400;
+}
 .episode-nav button.selected {
   color: var(--ink);
   background: var(--surface-3);
   border-color: transparent;
+  font-weight: 500;
 }
 .episode-nav button.selected svg {
   color: var(--brand-accent);
@@ -596,15 +563,53 @@ mark {
 .sidebar-new {
   margin-top: 6px;
   color: var(--subtle);
+  font-size: 13px;
+  font-weight: 400;
 }
 .sidebar-footer {
   margin-top: auto;
   display: grid;
-  gap: 8px;
+  gap: 4px;
   padding: 14px 4px 0;
 }
-.sidebar-footer select {
+.sidebar-footer > .quiet {
+  color: var(--subtle);
+  font-weight: 400;
+}
+.sidebar-footer > .quiet:focus-visible {
+  color: var(--ink);
+}
+.sidebar-footer .language-picker > select {
   width: 100%;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--subtle);
+  font-weight: 400;
+}
+.sidebar-footer .language-picker > select:hover,
+.sidebar-footer .language-picker > select:focus-visible {
+  background-color: var(--surface-3);
+  color: var(--ink);
+}
+.sidebar-footer .rich-picker select > button {
+  color: inherit;
+  font: inherit;
+}
+@media (min-width: 761px) {
+  .sidebar-footer > .quiet,
+  .sidebar-footer .language-picker > select {
+    font-size: 13px;
+  }
+  .sidebar-footer > .quiet > svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (min-width: 761px) and (pointer: fine) {
+  .sidebar-footer > .quiet {
+    min-height: 32px;
+    padding-block: 5px;
+  }
 }
 .workspace-main {
   min-width: 0;
@@ -616,6 +621,7 @@ mark {
   padding: 14px 26px;
   border-bottom: 1px solid var(--hairline);
   color: var(--subtle);
+  font-size: 13px;
   min-height: 56px;
   overflow: hidden;
   white-space: nowrap;
@@ -641,6 +647,30 @@ mark {
 .review-heading h1 {
   margin: 4px 0;
 }
+.workspace-shell .field {
+  gap: 6px;
+  color: var(--subtle);
+  font-size: 13px;
+  font-weight: 400;
+}
+.workspace-shell .field :is(input, textarea, select) {
+  font-size: 14px;
+}
+.workspace-shell .quiet {
+  font-weight: 400;
+}
+.workspace-shell .quiet:not(:disabled, :hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--subtle);
+}
+.workspace-shell .quiet:focus-visible {
+  color: var(--ink);
+}
+.workspace-shell button.quiet:disabled:not([aria-busy="true"]) {
+  color: var(--disabled);
+}
+.workspace-shell .badge:where(:not(.success, .danger, .warning, .info, .moved)) {
+  color: var(--muted);
+}
 .heading-actions,
 .inline-controls {
   display: flex;
@@ -658,19 +688,23 @@ mark {
   border: 1px dashed var(--control-border);
   background: var(--canvas);
   border-radius: 5px;
-  padding: 20px 12px;
+  padding: 12px;
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 4px;
   text-align: center;
 }
 .upload-target {
   border: 0;
   background: transparent;
-  display: grid;
-  justify-items: center;
+  display: inline-flex;
+  justify-content: center;
   gap: 8px;
-  color: var(--link);
+  color: var(--muted);
+}
+.upload-target:hover,
+.upload-target:focus-visible {
+  color: var(--ink);
 }
 .upload-progress {
   width: 100%;
@@ -680,7 +714,7 @@ mark {
 .version-list li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border-bottom: 1px solid var(--hairline);
   padding: 12px 0;
 }
@@ -697,6 +731,23 @@ mark {
   font-family: var(--mono);
   font-size: 12px;
   white-space: nowrap;
+}
+.workspace-shell .version-chip {
+  background: var(--surface-3);
+  border-color: transparent;
+  color: var(--muted);
+}
+.version-list .badge,
+.history-row .badge {
+  border-color: transparent;
+  padding-inline: 0;
+}
+@media (pointer: fine) {
+  .version-list .icon-button {
+    min-width: 30px;
+    min-height: 32px;
+    padding: 6px;
+  }
 }
 .version-name {
   flex: 1;
@@ -731,7 +782,15 @@ mark {
   border-radius: 0;
   border-bottom: 1px solid var(--hairline);
   background: transparent;
-  padding: 12px 0;
+  padding: 10px 4px;
+  font-weight: 400;
+}
+.history-row > span:nth-child(2) {
+  color: var(--subtle);
+  font-size: 12px;
+}
+.history-row > svg:last-child {
+  color: var(--subtle);
 }
 .history-row:hover {
   background: var(--surface-3);
@@ -768,15 +827,13 @@ mark {
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--hairline);
-  border-radius: 5px;
+  border-block: 1px solid var(--hairline);
   background: transparent;
 }
 .metrics > div {
-  padding: 12px 16px;
+  padding: 10px 16px;
   display: grid;
   gap: 3px;
-  border-right: 1px solid var(--hairline);
 }
 .metrics > div:last-child {
   border: 0;
@@ -786,7 +843,7 @@ mark {
   font-size: 12px;
 }
 .metrics b {
-  font-size: 1.65rem;
+  font-size: 1.25rem;
   font-weight: 550;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -809,7 +866,6 @@ mark {
 }
 .scope-note svg {
   margin-top: 3px;
-  color: var(--warning);
 }
 .player {
   display: grid;
@@ -837,6 +893,23 @@ mark {
   justify-content: flex-start;
   gap: 8px;
   text-align: left;
+}
+.track-label[aria-pressed="true"] {
+  border-color: transparent;
+  background: transparent;
+}
+.track-label:hover {
+  background: var(--surface-3);
+}
+.track-label strong {
+  font-weight: 500;
+}
+.track-label > .mono {
+  color: var(--muted);
+  font-weight: 400;
+}
+.track-label.active > .mono {
+  color: var(--ink);
 }
 .track-label span:nth-child(2) {
   flex: 1;
@@ -974,7 +1047,7 @@ kbd {
 }
 .type-indicator {
   display: block;
-  width: 5px;
+  width: 3px;
   min-height: 24px;
   flex-shrink: 0;
   background: currentColor;
@@ -984,7 +1057,10 @@ kbd {
   min-width: 0;
   flex: 1;
   display: grid;
-  gap: 5px;
+  gap: 3px;
+}
+.change-info strong {
+  font-weight: 500;
 }
 .change-info > span {
   white-space: nowrap;
@@ -994,12 +1070,16 @@ kbd {
 .change-meta {
   text-align: right;
   display: grid;
-  gap: 5px;
+  gap: 3px;
+  font-weight: 400;
   flex-shrink: 0;
 }
 .evidence-panel {
   display: grid;
   gap: 12px;
+}
+.evidence-panel .panel-heading {
+  margin-bottom: 0;
 }
 .evidence-title {
   display: flex;
@@ -1026,11 +1106,17 @@ kbd {
   font-size: 12px;
   flex-wrap: wrap;
 }
+.snippet-header strong {
+  font-weight: 500;
+}
 .transcript-snippet p {
   font-size: 16px;
   line-height: 1.6;
   margin: 10px 0;
   overflow-wrap: anywhere;
+}
+.transcript-snippet p strong {
+  font-weight: 550;
 }
 .evidence-reasons,
 .review-actions {
@@ -1064,6 +1150,7 @@ kbd {
 .request-card strong {
   overflow-wrap: anywhere;
   min-width: 0;
+  font-weight: 500;
 }
 .request-fields {
   display: grid;
@@ -1078,6 +1165,9 @@ kbd {
   padding: 0;
   min-height: 32px;
   font-size: 16px;
+}
+.section-toggle svg {
+  color: var(--subtle);
 }
 .section-toggle svg:last-child {
   margin-left: auto;
@@ -1307,15 +1397,14 @@ kbd {
     padding: 12px 15px;
   }
   .supported-languages {
-    gap: 5px;
+    justify-content: center;
+    gap: 6px 12px;
     padding-block: 12px 24px;
   }
-  .workflow,
   .pricing-heading {
     grid-template-columns: 1fr;
     gap: 24px;
   }
-  .workflow,
   .pricing-section {
     padding-block: 38px;
   }
@@ -1363,7 +1452,7 @@ kbd {
     font-size: 11px;
     padding: 6px;
   }
-  .sidebar-footer select {
+  .sidebar-footer .language-picker > select {
     width: auto;
   }
   .workspace-content {
@@ -1388,6 +1477,14 @@ kbd {
   .request-fields {
     grid-template-columns: 1fr;
   }
+  .review-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .review-actions > button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .track-label span:nth-child(2) {
     display: grid;
     gap: 0;
@@ -1402,10 +1499,19 @@ kbd {
     flex-wrap: wrap;
   }
   .history-row {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 4px;
   }
   .history-row > span:nth-child(2) {
-    display: none;
+    grid-column: 1 / -2;
+    grid-row: 2;
+  }
+  .history-row > :last-child {
+    grid-column: -2;
+    grid-row: 1 / span 2;
+  }
+  .history-row > :is(.badge, .version-chip) {
+    justify-self: start;
   }
 }
 @media (pointer: coarse) {
@@ -1971,13 +2077,6 @@ button.primary:disabled:hover {
   min-height: 44px;
   justify-content: space-between;
 }
-.plan-footnote {
-  display: grid;
-  gap: 4px;
-  margin-top: 16px;
-  color: var(--subtle);
-  font-size: 0.8125rem;
-}
 .billing-dialog {
   width: min(92vw, 540px);
 }
@@ -2054,9 +2153,7 @@ button.primary:disabled:hover {
   box-shadow: 0 8px 32px #0007;
 }
 .public-consent-banner {
-  position: sticky;
-  margin-inline: auto 20px;
-  margin-bottom: 20px;
+  bottom: var(--public-consent-bottom, 20px);
 }
 .consent-banner strong {
   font-size: 15px;
@@ -2142,8 +2239,7 @@ button.primary:disabled:hover {
     width: auto;
   }
   .public-consent-banner {
-    margin-inline: 12px;
-    margin-bottom: 12px;
+    bottom: var(--public-consent-bottom, 12px);
   }
 }
 .checkbox-label {

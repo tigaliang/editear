@@ -345,10 +345,10 @@ export function Player({
             <Play size={20} />
           )}
         </button>
-        <button onClick={() => switchSide(side === "old" ? "new" : "old")}>
+        <button className="quiet" onClick={() => switchSide(side === "old" ? "new" : "old")}>
           <ArrowLeftRight size={17} /> {side === "old" ? "A → B" : "B → A"}
         </button>
-        <button onClick={toggleLoop} aria-pressed={loop} disabled={!change}>
+        <button className="quiet" onClick={toggleLoop} aria-pressed={loop} disabled={!change}>
           <Repeat size={17} /> {loop ? m.loop : m.fullEpisode}
         </button>
         <span className="mono subtle">{timecode(positions[side])}</span>

@@ -156,6 +156,7 @@ function ChangeEvidence({
           {m.flagIssue}
         </ActionButton>
         <ActionButton
+          className="quiet"
           disabled={busy}
           loading={pending === "reset"}
           onClick={() => onPatch("pending", note, "reset")}
@@ -163,7 +164,7 @@ function ChangeEvidence({
           {m.pending}
         </ActionButton>
         <ActionButton
-          className="primary"
+          className={note === change.note ? "quiet" : "primary"}
           disabled={busy}
           loading={pending === "save"}
           onClick={() => onPatch(status, note, "save")}
@@ -192,6 +193,11 @@ function RequestCard({
   const [status, setStatus] = useState(request.reviewStatus),
     [note, setNote] = useState(request.note),
     [ids, setIds] = useState(request.matchedItemIds)
+  const edited =
+    status !== request.reviewStatus ||
+    note !== request.note ||
+    ids.length !== request.matchedItemIds.length ||
+    ids.some((id) => !request.matchedItemIds.includes(id))
   useEffect(() => {
     setStatus(request.reviewStatus)
     setNote(request.note)
@@ -246,7 +252,7 @@ function RequestCard({
           />
         </label>
         <ActionButton
-          className="primary"
+          className={edited ? "primary" : ""}
           disabled={busy}
           loading={saving}
           onClick={() => onPatch(status, note, ids)}
@@ -516,7 +522,7 @@ export function Review({
             </span>
           ) : (
             <ActionButton
-              className="primary"
+              className={canApprove ? "primary" : ""}
               loading={pendingAction === "approved"}
               disabled={!canApprove || busy}
               title={!canApprove ? m.reviewIncomplete : undefined}
@@ -531,6 +537,7 @@ export function Review({
               <span className="badge danger">{m.changesRequested}</span>
             ) : (
               <ActionButton
+                className="primary"
                 loading={pendingAction === "changes_requested"}
                 disabled={busy}
                 icon={<Flag size={16} />}
@@ -540,6 +547,12 @@ export function Review({
               </ActionButton>
             ))}
           <ActionButton
+            className={
+              (!c.approval && canApprove) ||
+              (hasIssue && c.reviewOutcome?.outcome !== "changes_requested")
+                ? "quiet"
+                : ""
+            }
             loading={pendingAction === "feedback"}
             disabled={busy}
             icon={<ClipboardList size={16} />}
@@ -561,7 +574,9 @@ export function Review({
         </div>
         <div>
           <span>{m.highRisk}</span>
-          <b className="warning">{c.analysisSummary?.highRisk ?? 0}</b>
+          <b className={c.analysisSummary?.highRisk ? "warning" : undefined}>
+            {c.analysisSummary?.highRisk ?? 0}
+          </b>
         </div>
         <div>
           <span>{m.uncertain}</span>
@@ -576,7 +591,11 @@ export function Review({
         </div>
       </div>
       <p className="scope-note">
-        <AlertTriangle size={15} />
+        {c.analysisSummary?.identical ? (
+          <Check className="success" size={15} />
+        ) : (
+          <AlertTriangle className="warning" size={15} />
+        )}
         {c.analysisSummary?.identical ? m.identical : `${m.scope} ${m.coverageUnknown}`}
       </p>
       <Player
@@ -771,7 +790,7 @@ export function Review({
         <div className="dialog-heading">
           <h2 id="report-title">{m.feedback}</h2>
           <button
-            className="icon-button"
+            className="icon-button quiet"
             aria-label={m.close}
             disabled={busy || copying}
             onClick={() => dialog.current?.close()}

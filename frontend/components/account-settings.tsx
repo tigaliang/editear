@@ -167,7 +167,13 @@ export function AccountGate({
   }, [user.uid])
   if (status && (!status.canManage || (status.termsAccepted && !status.deleting))) return children
   return (
-    <AccessFrame locale={locale} onLocale={onLocale} m={m} wide>
+    <AccessFrame
+      locale={locale}
+      onLocale={onLocale}
+      m={m}
+      wide
+      showPolicyLinks={!status || status.deleting}
+    >
       <div className="access-heading">
         <FileText className="access-icon" size={20} aria-hidden="true" />
         <h1>{status?.deleting ? m.deleteAccount : status ? m.termsAcceptance : m.account}</h1>

@@ -123,7 +123,7 @@ export function AccountProfile({ user, m, locale }: { user: User; m: Messages; l
         <div className="dialog-heading">
           <h2>{m.accountSettings}</h2>
           <button
-            className="icon-button"
+            className="icon-button quiet"
             aria-label={m.close}
             onClick={() => settings.current?.close()}
           >

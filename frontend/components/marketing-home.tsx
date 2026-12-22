@@ -3,6 +3,8 @@ import Link from "next/link"
 import { ArrowUpRight, Check } from "lucide-react"
 import { LanguageFlag } from "./brand"
 import { DemoCarousel } from "./demo-carousel"
+import { MarketingWorkflow } from "./marketing-workflow"
+import styles from "./marketing-home.module.css"
 import { languages } from "../lib/locale"
 import { usePublicLocale } from "../lib/public-locale"
 import { languageTag, publicPath } from "../lib/public-pages"
@@ -56,7 +58,7 @@ export function MarketingHome({ locale }: { locale: Locale }) {
       <div className="marketing">
         <SiteHeader locale={locale} onLocaleChange={setLocale} m={m} user={user} ready={ready} />
         <main>
-          <section className="hero">
+          <section className={`hero ${styles.intro}`}>
             <h1>{m.hero}</h1>
             <div className="hero-copy">
               <p>{m.heroSub}</p>
@@ -70,7 +72,9 @@ export function MarketingHome({ locale }: { locale: Locale }) {
               </Link>
             </div>
           </section>
-          <DemoCarousel locale={locale} m={m} />
+          <div className={styles.showcase}>
+            <DemoCarousel locale={locale} m={m} />
+          </div>
           <div className="supported-languages">
             <span>{m.fourLanguages}</span>
             <div className="language-list">
@@ -82,24 +86,7 @@ export function MarketingHome({ locale }: { locale: Locale }) {
               ))}
             </div>
           </div>
-          <section className="workflow" id="workflow">
-            <h2>{m.workflow}</h2>
-            <ol className="workflow-steps">
-              {[
-                [m.stepOne, m.stepOneBody],
-                [m.stepTwo, m.stepTwoBody],
-                [m.stepThree, m.stepThreeBody],
-              ].map(([title, copy], i) => (
-                <li key={title}>
-                  <span className="workflow-number mono">0{i + 1}</span>
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{copy}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+          <MarketingWorkflow locale={locale} m={m} />
           <section id="pricing" className="pricing-section">
             <div className="pricing-heading">
               <h2>{m.pricingTitle}</h2>
@@ -190,10 +177,6 @@ export function MarketingHome({ locale }: { locale: Locale }) {
                   </Link>
                 </article>
               ))}
-            </div>
-            <div className="plan-footnote">
-              <p>{m.cachedAudioFree}</p>
-              <p>{m.noOverage}</p>
             </div>
           </section>
         </main>

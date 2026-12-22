@@ -27,6 +27,7 @@ export function AnalyticsConsent() {
   const [choice, setChoice] = useState<AnalyticsConsentValue | null>(null)
   const [locale, setLocale] = useState<Locale>("en")
   const viewed = useRef("")
+  const banner = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!analyticsAvailable) return
     const initial = readConsent()
@@ -47,6 +48,44 @@ export function AnalyticsConsent() {
     const pathLocale = pathname.split("/")[1]
     const lang = document.documentElement.lang.slice(0, 2)
     setLocale(isLocale(pathLocale) ? pathLocale : isLocale(lang) ? lang : "en")
+  }, [pathname, visible])
+  useEffect(() => {
+    if (!visible || pathname.startsWith("/workspace")) return
+    const notice = banner.current
+    const footer = document.querySelector(".site-footer")
+    if (!notice || !footer) return
+
+    let frame = 0
+    function schedulePosition() {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        const gap = window.matchMedia("(max-width: 480px)").matches ? 12 : 20
+        const height = window.innerHeight
+        const footerTop = footer!.getBoundingClientRect().top
+        const roomAboveFooter = Math.max(gap, height - footerTop + gap)
+        const highestPosition = Math.max(gap, height - notice!.getBoundingClientRect().height - gap)
+        notice!.style.setProperty(
+          "--public-consent-bottom",
+          `${Math.min(roomAboveFooter, highestPosition)}px`,
+        )
+      })
+    }
+
+    // Keep the floating notice above the footer without extending the page.
+    const observer = new ResizeObserver(schedulePosition)
+    observer.observe(notice)
+    observer.observe(footer)
+    window.addEventListener("scroll", schedulePosition, { passive: true })
+    window.addEventListener("resize", schedulePosition)
+    schedulePosition()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("scroll", schedulePosition)
+      window.removeEventListener("resize", schedulePosition)
+      window.cancelAnimationFrame(frame)
+      notice.style.removeProperty("--public-consent-bottom")
+    }
   }, [pathname, visible])
   useEffect(() => {
     if (!ready || choice !== "granted") {
@@ -80,6 +119,7 @@ export function AnalyticsConsent() {
   }
   return (
     <aside
+      ref={banner}
       className={`consent-banner${pathname.startsWith("/workspace") ? "" : " public-consent-banner"}`}
       aria-label={m.analyticsPreferences}
     >

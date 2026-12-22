@@ -20,7 +20,7 @@ export EDIT_EAR_MODE=local
 # 在 backend/.env 中设置 OPENROUTER_API_KEY，文件已被 Git 忽略。
 # 可选配置 OPENROUTER_STT_MODEL、OPENROUTER_STT_PROVIDERS。
 chmod 600 .env
-uvicorn editear.api:app --env-file .env --host 127.0.0.1 --port 8000
+uvicorn editear.api:app --env-file .env --host 127.0.0.1 --port 8000 --reload --reload-dir editear
 ```
 
 另开终端，在仓库根目录执行：

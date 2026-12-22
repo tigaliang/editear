@@ -57,8 +57,12 @@ test("email link flow through confirmation, account terms and deletion", async (
     await complete.click()
     await expect(confirmation.getByRole("heading", { name: en.termsAcceptance })).toBeVisible()
     const accept = confirmation.getByRole("button", { name: en.termsAccept })
+    const agreement = confirmation.getByRole("checkbox", { name: en.termsAgreement })
+    await expect(agreement).not.toBeChecked()
     await expect(accept).toBeDisabled()
-    await confirmation.getByRole("checkbox", { name: en.termsAgreement }).check()
+    for (const name of [en.terms, en.privacy, en.refunds, en.support]) {
+      await expect(confirmation.getByRole("link", { name, exact: true })).toHaveCount(1)
+    }
     if (process.env.EDIT_EAR_CAPTURE) {
       await confirmation.screenshot({
         path: test.info().outputPath("terms-mobile.png"),
@@ -71,6 +75,15 @@ test("email link flow through confirmation, account terms and deletion", async (
       })
       await confirmation.setViewportSize({ width: 320, height: 740 })
     }
+    await agreement.check()
+    await expect(accept).toBeEnabled()
+    await agreement.uncheck()
+    await expect(accept).toBeDisabled()
+    await agreement.check()
+    await confirmation.reload()
+    await expect(agreement).not.toBeChecked()
+    await expect(accept).toBeDisabled()
+    await agreement.check()
     await accept.click()
     await expect(confirmation.locator(".account-profile")).toContainText(email)
     await expect(confirmation).not.toHaveURL(/oobCode=/)

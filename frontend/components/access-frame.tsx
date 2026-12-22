@@ -13,12 +13,14 @@ export function AccessFrame({
   m,
   children,
   wide = false,
+  showPolicyLinks = true,
 }: {
   locale: Locale
   onLocale: (locale: Locale) => void
   m: Messages
   children: ReactNode
   wide?: boolean
+  showPolicyLinks?: boolean
 }) {
   return (
     <div className="access-page">
@@ -28,9 +30,13 @@ export function AccessFrame({
       </header>
       <main className="access-content">
         <section className={`access-card${wide ? " access-card-wide" : ""}`}>{children}</section>
-        <nav className="access-legal" aria-label={m.footerLegal}>
-          <Link href={publicPath(locale, "terms")}>{m.terms}</Link>
-          <Link href={publicPath(locale, "privacy")}>{m.privacy}</Link>
+        <nav className="access-legal" aria-label={showPolicyLinks ? m.footerLegal : m.support}>
+          {showPolicyLinks && (
+            <>
+              <Link href={publicPath(locale, "terms")}>{m.terms}</Link>
+              <Link href={publicPath(locale, "privacy")}>{m.privacy}</Link>
+            </>
+          )}
           <Link href={publicPath(locale, "support")}>{m.support}</Link>
         </nav>
       </main>
