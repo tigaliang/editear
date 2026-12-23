@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
-import "./globals.css"
+import "../app/globals.css"
 import { siteOrigin } from "../lib/public-pages"
-import { AnalyticsConsent } from "../components/analytics-consent"
-export const metadata: Metadata = {
+import { AnalyticsConsent } from "./analytics-consent"
+export const rootMetadata: Metadata = {
   metadataBase: new URL(siteOrigin),
   title: "EditEar — Podcast edit review",
   description: "Compare podcast versions, listen to changes and send timecoded feedback.",
@@ -10,9 +10,12 @@ export const metadata: Metadata = {
     ? { robots: { index: false, follow: false } }
     : {}),
 }
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export function RootDocument({
+  children,
+  lang,
+}: Readonly<{ children: React.ReactNode; lang: string }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    <html lang={lang} data-scroll-behavior="smooth">
       <body>
         {children}
         <AnalyticsConsent />

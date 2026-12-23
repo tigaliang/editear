@@ -3,11 +3,12 @@ import Link from "next/link"
 import { ArrowUpRight, Check } from "lucide-react"
 import { LanguageFlag } from "./brand"
 import { DemoCarousel } from "./demo-carousel"
+import { DesktopAnnouncement } from "./desktop-announcement"
 import { MarketingWorkflow } from "./marketing-workflow"
 import styles from "./marketing-home.module.css"
 import { languages } from "../lib/locale"
 import { usePublicLocale } from "../lib/public-locale"
-import { languageTag, publicPath } from "../lib/public-pages"
+import { languageTag } from "../lib/public-pages"
 import { SiteFooter, SiteHeader } from "./site-navigation"
 import { track } from "../lib/analytics"
 import { useAuthSession } from "../lib/auth-session"
@@ -16,7 +17,7 @@ import { useEffect, useState } from "react"
 import type { BillingStatus, PaidPlan } from "../lib/types"
 import type { Locale } from "../lib/types"
 
-export function MarketingHome({ locale }: { locale: Locale }) {
+export function MarketingHome({ locale, children }: { locale: Locale; children: React.ReactNode }) {
   const [m, setLocale] = usePublicLocale(locale, "home")
   const { user, ready } = useAuthSession()
   const [billing, setBilling] = useState<BillingStatus | null>(null)
@@ -37,24 +38,6 @@ export function MarketingHome({ locale }: { locale: Locale }) {
   }, [user])
   return (
     <div className="marketing-page" lang={languageTag(locale)}>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "SoftwareApplication",
-            name: "EditEar",
-            url: "https://editear.com" + publicPath(locale, "home"),
-            applicationCategory: "MultimediaApplication",
-            operatingSystem: "Web",
-            offers: [
-              { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
-              { "@type": "Offer", name: "Creator", price: "19", priceCurrency: "USD" },
-              { "@type": "Offer", name: "Studio", price: "49", priceCurrency: "USD" },
-            ],
-          }),
-        }}
-      />
       <div className="marketing">
         <SiteHeader locale={locale} onLocaleChange={setLocale} m={m} user={user} ready={ready} />
         <main>
@@ -72,7 +55,7 @@ export function MarketingHome({ locale }: { locale: Locale }) {
               </Link>
             </div>
           </section>
-          <div className={styles.showcase}>
+          <div id="comparison-demo" className={styles.showcase}>
             <DemoCarousel locale={locale} m={m} />
           </div>
           <div className="supported-languages">
@@ -87,6 +70,7 @@ export function MarketingHome({ locale }: { locale: Locale }) {
             </div>
           </div>
           <MarketingWorkflow locale={locale} m={m} />
+          <DesktopAnnouncement locale={locale} m={m} />
           <section id="pricing" className="pricing-section">
             <div className="pricing-heading">
               <h2>{m.pricingTitle}</h2>
@@ -179,6 +163,7 @@ export function MarketingHome({ locale }: { locale: Locale }) {
               ))}
             </div>
           </section>
+          {children}
         </main>
       </div>
       <SiteFooter locale={locale} m={m} />

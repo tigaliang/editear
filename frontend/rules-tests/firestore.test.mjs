@@ -80,3 +80,18 @@ test("internal records and upload-session credentials stay server-only", async (
   await assertFails(getDoc(doc(db, "users/alice/episodes/e1/versions/v1/uploadSessions/current")))
   await assertFails(getDoc(doc(db, "users/alice/usage/daily")))
 })
+
+test("the desktop waitlist is accessible only through the server", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "desktopWaitlist/entry"), {
+      email: "test@example.invalid",
+    })
+  })
+  for (const db of [verified("alice"), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDoc(doc(db, "desktopWaitlist/entry")))
+    await assertFails(getDocs(collection(db, "desktopWaitlist")))
+    await assertFails(setDoc(doc(db, "desktopWaitlist/new"), { email: "other@example.invalid" }))
+    await assertFails(updateDoc(doc(db, "desktopWaitlist/entry"), { launchOfferEligible: true }))
+    await assertFails(deleteDoc(doc(db, "desktopWaitlist/entry")))
+  }
+})

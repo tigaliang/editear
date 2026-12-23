@@ -1,0 +1,211 @@
+.section {
+  border-top: 1px solid var(--hairline);
+  padding-block: clamp(48px, 6.5vw, 84px);
+}
+
+.intro {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  grid-template-areas:
+    "copy preview"
+    "signup preview";
+  row-gap: 24px;
+  align-items: center;
+}
+
+.intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 26%;
+  background: radial-gradient(
+    ellipse at 61% 48%,
+    color-mix(in srgb, var(--brand-accent) 10%, transparent),
+    transparent 69%
+  );
+  pointer-events: none;
+}
+
+.copy {
+  grid-area: copy;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+
+.eyebrow {
+  color: var(--brand-accent);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.copy h2 {
+  font-size: clamp(2rem, 1.05rem + 2.5vw, 3.5rem);
+  font-weight: 560;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+:global([lang^="zh"]) .copy h2 {
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.lead {
+  color: var(--muted);
+  font-size: 1rem;
+  max-width: 50ch;
+}
+
+.benefits {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 5px 0 0;
+}
+
+.benefits li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.benefits svg {
+  color: var(--brand-accent);
+  flex-shrink: 0;
+}
+
+.waitlist {
+  position: relative;
+  z-index: 1;
+  grid-area: signup;
+  display: grid;
+  align-self: start;
+  min-width: 0;
+  gap: 10px;
+}
+
+.waitlist h3 {
+  font-size: 1.15rem;
+  font-weight: 570;
+  letter-spacing: -0.025em;
+}
+
+.signup {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.signup label {
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.field input {
+  font-size: 1rem;
+  min-height: 48px;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.waitlist button {
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 14px;
+}
+
+.consent {
+  color: var(--subtle);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.consent a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.feedback:empty {
+  margin-top: -8px;
+}
+
+.feedback[data-status="joined"] {
+  color: var(--success);
+}
+
+.feedback[data-status="invalid"],
+.feedback[data-status="error"] {
+  color: var(--danger);
+}
+
+.preview {
+  grid-area: preview;
+  position: relative;
+  margin: 0 -26px 0 -54px;
+  min-width: 0;
+}
+
+.artwork {
+  mask-image:
+    linear-gradient(to right, transparent, black 13%, black 89%, transparent),
+    linear-gradient(to bottom, transparent, black 4%, black 96%, transparent);
+  mask-composite: intersect;
+}
+
+.artwork img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 900px) {
+  .intro {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "copy" "preview" "signup";
+    gap: 24px;
+  }
+
+  .copy h2 {
+    max-width: 25ch;
+  }
+
+  .preview {
+    margin-inline: 0;
+  }
+
+  .intro::before {
+    inset: 30% 0 0;
+  }
+}
+
+@media (max-width: 520px), (min-width: 901px) and (max-width: 1050px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -252,6 +252,9 @@ users/{uid}
       reviewRevision, outcome, feedbackSnapshotPath
     feedbacks/{feedbackId}
       resultId, locale, snapshotPath, createdAt, reviewRevision
+
+desktopWaitlist/{sha256(normalizedEmail)}
+  email, locale, createdAt, consentVersion, launchOfferEligible
 ```
 
 - `uploadStatus` 为 `uploading | ready | failed`；`mediaStatus` 为 `available | expired | deleted`。版本文件存储路径和 generation 固定，重新上传内容创建新的版本。网页上传在创建前生成幂等键，以及以固定 4 MiB 分块计算 SHA-256 后对拼接的摘要再次执行 SHA-256 的文件校验值，后端冻结前重新计算核对。单版最大 1 GiB 时浏览器只需逐块读取，无需把整个文件载入内存。
@@ -259,6 +262,7 @@ users/{uid}
 - 改动项 `reviewStatus` 为 `pending | confirmed | issue`，修改要求的 `reviewStatus` 为 `pending | completed | incomplete | uncertain`。
 - 修改要求定义属于节目，可从上一次反馈复制或新建；每次比较冻结要求的 ID 与原始文本快照，保存独立的核对结果，证据关联绑定 `resultId`。
 - 自动分析结果版本固定，人工状态写入使用版本字段做并发校验，并事务递增 comparison 的 `reviewRevision`，确保反馈与验收快照对应一致的审核状态。最终审批快照绑定准确的版本对、结果和审核修订号；仍有未确认改动、无法判断区间或遗留要求时显示未完成，用户可试听后确认或记录需要后续处理的决定。任何新版本或重分析需单独验收。
+- Desktop 候补名单独立于账号数据，云端写入既有 Firestore 集合 `desktopWaitlist`，本地模式写入既有 SQLite 元数据存储。后端校验邮箱格式、规范化首尾空白与大小写，以规范化邮箱 SHA-256 作为文档 ID，事务内仅在不存在时创建，保留首次报名的信息及优惠资格。Firestore 默认拒绝客户端读写；公开 API 不返回邮箱、报名记录或该地址是否已报名。邮箱归属在未来领取优惠时验证。
 
 ### 6.2 GCS 存储和结果契约
 
@@ -322,6 +326,7 @@ gs://<private-bucket>/{uid}/comparisons/{comparisonId}/
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
+| POST | `/v1/desktop-waitlist` | 公开报名，接受 `email` 和 `locale`，持久化候补及专属优惠资格，成功及重复报名均返回 `{"status":"joined"}` |
 | POST / GET | `/v1/episodes` | 创建、列出节目 |
 | GET / DELETE | `/v1/episodes/{episodeId}` | 节目详情、删除节目及其关联资源 |
 | POST / GET | `/v1/episodes/{episodeId}/versions` | 创建上传版本并返回续传会话 URI、或列出历史版本 |
@@ -341,7 +346,7 @@ gs://<private-bucket>/{uid}/comparisons/{comparisonId}/
 | POST | `/v1/comparisons/{comparisonId}/feedback` | 根据审核修订号和 locale 生成可复制的反馈快照 |
 | POST | `/v1/comparisons/{comparisonId}/approvals` | 人工确认特定结果的验收状态及遗留项决定 |
 
-每个 API 由当前 uid 解析资源所属范围，校验版本属于同一节目。所有状态修改及授权均在后端进行，前端不直接写机器分析数据或审批字段。返回结构包含稳定错误代码和可恢复操作，界面负责本地化提示。
+账号业务 API 由当前 uid 解析资源所属范围，校验版本属于同一节目。公开 Desktop 候补报名 API 无需登录，使用现有允许的来源配置及独立服务端校验。所有状态修改及授权均在后端进行，前端不直接写机器分析数据或审批字段。返回结构包含稳定错误代码和可恢复操作，界面负责本地化提示。
 
 ## 7. 后台任务、复用与故障恢复
 
@@ -547,5 +552,5 @@ PRD §9.2 定义全部门槛，其中每语实质改动召回率 ≥95%、关键
 - `/v1/account` DELETE 需要近期 Firebase 身份验证及明确确认。账户标记阻止新任务及 Firestore 直接读取，关闭 Stripe Checkout 并删除 Stripe Customer（终止订阅），清理 Storage 及 Firestore 子树，最后从 Firebase Auth 删除用户。重试由既有恢复调度器处理，保留短期最小删除标记以清理延迟产生的对象。API 服务账号仅新增 `firebaseauth.users.delete` 所需自定义角色。支付凭证及法定财务记录按 Stripe 与适用义务保留。
 - GA4 使用 Firebase Production 项目关联的 VoyCrew 属性及专用 Web 流。前端标签仅在统计同意后加载，禁止广告用途及增强型衡量，手工发送已允许的产品事件和无查询串页面路径。拒绝时删除统计 Cookie，并撤销存储的统计客户端标识。Local Dev 事件仅写入本地 dataLayer。
 - 付款统计通过 Stripe `invoice.paid` 与账单编号去重，在账单事务内记录待发送事件。恢复任务在再次检查已同意统计后，通过 GA4 Measurement Protocol 提交 `purchase`，重试与实际付款状态独立。`GA_API_SECRET` 仅存 Production Secret Manager，由 API 专用账号访问。
-- 公共站以英语根路径及 `/es`、`/pt`、`/zh` 提供预渲染页面，公开政策独立路由。每页 canonical、hreflang 与各语 sitemap 指向主域名，Open Graph 生成品牌分享图，首页包含 SoftwareApplication JSON-LD。工作台和 Local Dev 使用禁止索引配置。
+- 公共站以英语根路径及 `/es`、`/pt`、`/zh` 提供预渲染页面，公开政策与 `/compare-audio-files`、`/podcast-review-checklist` 指南独立路由，服务端按页面设置 HTML 语言。每页 canonical、互惠 hreflang 与各语 sitemap 指向主域名；`/en` 及对应英文路径永久重定向。Open Graph 生成品牌分享图，首页包含 Organization、WebSite、WebPage 与 SoftwareApplication JSON-LD，指南包含 Article JSON-LD；公开页脚使用可抓取的语言与指南链接。工作台和 Local Dev 使用禁止索引配置。已同意统计的访问可按公开落地页与指南 CTA 归因。
 - Production Cloud Billing 按 HKD 390（约 USD 50）月预算设置 50%、90%、100% 实际支出告警；Cloud Monitoring 检查网站及 API HTTPS 可用性并跟踪 Cloud Run 服务 5xx、worker 失败及 Stripe Webhook 5xx，通过项目负责人邮箱通知。

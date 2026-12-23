@@ -1,7 +1,7 @@
 import { getApp, getApps, initializeApp } from "firebase/app"
 import { connectAuthEmulator, getAuth } from "firebase/auth"
 import { track } from "./analytics"
-import type { Version } from "./types"
+import type { Locale, Version } from "./types"
 
 export const isLocal = process.env.NEXT_PUBLIC_LOCAL_MODE === "true"
 export const authEmulator = isLocal ? process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL : undefined
@@ -39,12 +39,12 @@ async function headers() {
   if (!token) throw new ApiError("auth_required", 401)
   return { Authorization: `Bearer ${token}` }
 }
-export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+async function requestJson(path: string, method: string, body?: unknown, authenticated = true) {
   if (!apiBase) throw new ApiError("api_unconfigured", 503)
   const response = await fetch(`${apiBase}/v1${path}`, {
     method,
     headers: {
-      ...(await headers()),
+      ...(authenticated ? await headers() : {}),
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
     } as HeadersInit,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -54,7 +54,15 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     const detail = await response.json().catch(() => ({}))
     throw new ApiError(detail.detail?.code ?? "request_failed", response.status)
   }
-  const result = await response.json()
+  return response.json()
+}
+
+export async function joinDesktopWaitlist(email: string, locale: Locale) {
+  await requestJson("/desktop-waitlist", "POST", { email, locale }, false)
+}
+
+export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const result = await requestJson(path, method, body)
   if (method === "POST") {
     if (path === "/episodes") track("episode_created")
     if (/^\/episodes\/[^/]+\/versions\/[^/]+\/complete$/.test(path)) track("audio_uploaded")

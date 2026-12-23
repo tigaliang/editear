@@ -1,5 +1,7 @@
 "use client"
 
+import { isLocale, publicPages } from "./public-pages"
+
 export const consentKey = "editear-analytics-consent-v1"
 export const preferencesEvent = "editear-analytics-preferences"
 export const consentChangedEvent = "editear-analytics-consent"
@@ -26,7 +28,7 @@ type EventName =
   | "billing_portal_opened"
   | "demo_listened"
 type EventParameters = {
-  source?: "hero" | "pricing"
+  source?: "hero" | "pricing" | "guide"
   plan?: "free" | "creator" | "studio"
   method?: "google" | "email"
   language?: "en" | "es" | "pt" | "zh" | "auto"
@@ -74,10 +76,12 @@ function campaignParameters() {
 }
 function safeLocation() {
   const pathname = window.location.pathname
+  const parts = pathname.split("/").filter(Boolean)
+  if (isLocale(parts[0] || "")) parts.shift()
   const known =
-    /^\/(?:workspace|(?:(?:en|es|pt|zh)\/)?(?:privacy|terms|refunds|support)|en|es|pt|zh)?\/?$/.test(
-      pathname,
-    )
+    pathname === "/workspace" ||
+    parts.length === 0 ||
+    (parts.length === 1 && publicPages.some((page) => page !== "home" && page === parts[0]))
   return `${window.location.origin}${known ? pathname : "/not-found"}`
 }
 

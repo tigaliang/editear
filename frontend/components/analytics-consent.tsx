@@ -95,7 +95,7 @@ export function AnalyticsConsent() {
     if (viewed.current === pathname) return
     viewed.current = pathname
     track("page_view", {
-      page_title: pathname.startsWith("/workspace") ? "EditEar Workspace" : "EditEar",
+      page_title: pathname.startsWith("/workspace") ? "EditEar Workspace" : document.title,
     })
   }, [choice, pathname, ready])
   useEffect(() => {

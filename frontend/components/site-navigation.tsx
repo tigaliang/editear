@@ -6,8 +6,8 @@ import { WorkspaceLink } from "./account"
 import { Brand, LocaleSelect } from "./brand"
 import { AnalyticsPreferencesLink } from "./legal-links"
 import { businessInfo } from "../lib/legal"
-import type { Messages } from "../lib/locale"
-import { publicPath } from "../lib/public-pages"
+import { languages, type Messages } from "../lib/locale"
+import { languageTag, publicLocales, publicPath, type PublicPage } from "../lib/public-pages"
 import type { Locale } from "../lib/types"
 
 export function SiteHeader({
@@ -29,6 +29,7 @@ export function SiteHeader({
       <Brand href={home} />
       <nav aria-label={m.productNavigation}>
         <Link href={`${home}#workflow`}>{m.seeWorkflow}</Link>
+        <Link href={`${home}#desktop`}>{m.desktopNav}</Link>
         <Link href={`${home}#pricing`}>{m.pricing}</Link>
       </nav>
       <div className="nav-actions">
@@ -39,7 +40,15 @@ export function SiteHeader({
   )
 }
 
-export function SiteFooter({ locale, m }: { locale: Locale; m: Messages }) {
+export function SiteFooter({
+  locale,
+  m,
+  page = "home",
+}: {
+  locale: Locale
+  m: Messages
+  page?: PublicPage
+}) {
   const home = publicPath(locale, "home")
   return (
     <footer className="site-footer">
@@ -50,7 +59,10 @@ export function SiteFooter({ locale, m }: { locale: Locale; m: Messages }) {
             <div className="footer-group">
               <h2>{m.footerProduct}</h2>
               <Link href={`${home}#workflow`}>{m.seeWorkflow}</Link>
+              <Link href={`${home}#desktop`}>{m.desktopNav}</Link>
               <Link href={`${home}#pricing`}>{m.pricing}</Link>
+              <Link href={publicPath(locale, "compare-audio-files")}>{m.guideAudio}</Link>
+              <Link href={publicPath(locale, "podcast-review-checklist")}>{m.guidePodcast}</Link>
               <Link href="/workspace">{m.workspace}</Link>
             </div>
             <div className="footer-group">
@@ -68,6 +80,19 @@ export function SiteFooter({ locale, m }: { locale: Locale; m: Messages }) {
         </div>
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} EditEar</span>
+          <nav className="footer-languages" aria-label={m.pageLanguages}>
+            {publicLocales.map((value) => (
+              <Link
+                key={value}
+                href={publicPath(value, page)}
+                hrefLang={languageTag(value)}
+                lang={languageTag(value)}
+                aria-current={value === locale ? "page" : undefined}
+              >
+                {languages[value]}
+              </Link>
+            ))}
+          </nav>
           <AnalyticsPreferencesLink m={m} />
         </div>
       </div>

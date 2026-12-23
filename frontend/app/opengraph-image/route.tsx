@@ -2,10 +2,9 @@ import { ImageResponse } from "next/og"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
-export const alt = "EditEar — Podcast edit review"
-export const size = { width: 1200, height: 630 }
-export const contentType = "image/png"
-export default async function Image() {
+export const dynamic = "force-static"
+
+export async function GET() {
   const mark = await readFile(join(process.cwd(), "public", "stripe-brand.png"))
   return new ImageResponse(
     <div
@@ -49,12 +48,12 @@ export default async function Image() {
           fontWeight: 600,
         }}
       >
-        Review podcast edits.
+        Compare podcast edits.
       </div>
       <div
         style={{ display: "flex", color: "#c9c9bf", fontSize: 31, lineHeight: 1.4, marginTop: 22 }}
       >
-        Compare versions, listen to changes, send feedback.
+        Compare audio versions, listen to changes, send feedback.
       </div>
       <div
         style={{
@@ -66,6 +65,6 @@ export default async function Image() {
         }}
       />
     </div>,
-    size,
+    { width: 1200, height: 630 },
   )
 }

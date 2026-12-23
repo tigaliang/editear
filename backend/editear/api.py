@@ -81,7 +81,7 @@ def found(value):
     return value
 
 
-def verified_identity(request: Request, authorization: str = Header(default="")):
+def check_local_request(request: Request):
     if MODE == "local":
         if (
             request.headers.get("origin")
@@ -94,6 +94,11 @@ def verified_identity(request: Request, authorization: str = Header(default=""))
             "testclient",
         }:
             fail(403, "local_only")
+
+
+def verified_identity(request: Request, authorization: str = Header(default="")):
+    check_local_request(request)
+    if MODE == "local":
         if not billing_enabled():
             return {"uid": "local"}
         if not re.fullmatch(
@@ -183,6 +188,50 @@ app.add_middleware(
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+class DesktopWaitlistSignup(BaseModel):
+    email: str = Field(min_length=1, max_length=254)
+    locale: Literal["en", "es", "pt", "zh"]
+
+
+@app.post("/v1/desktop-waitlist")
+def join_desktop_waitlist(body: DesktopWaitlistSignup, request: Request):
+    check_local_request(request)
+    if request.headers.get("origin") and request.headers["origin"] not in API_ORIGINS:
+        fail(403, "invalid_origin")
+    email = body.email.strip().lower()
+    local_part, _, domain = email.rpartition("@")
+    if (
+        len(local_part) > 64
+        or not re.fullmatch(
+            r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*",
+            local_part,
+        )
+        or not re.fullmatch(
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+            r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",
+            domain,
+        )
+    ):
+        fail(422, "invalid_email")
+    path = f"desktopWaitlist/{hashlib.sha256(email.encode()).hexdigest()}"
+
+    def register(transaction):
+        if transaction.get(path) is None:
+            transaction.set(
+                path,
+                {
+                    "email": email,
+                    "locale": body.locale,
+                    "createdAt": now(),
+                    "consentVersion": "desktop-waitlist-v1",
+                    "launchOfferEligible": True,
+                },
+            )
+
+    store.transact(register)
+    return {"status": "joined"}
 
 
 class TermsAcceptance(BaseModel):

@@ -2164,6 +2164,10 @@ button.primary:disabled:hover {
   line-height: 1.5;
   color: var(--muted);
 }
+.consent-banner p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .consent-actions {
   display: flex;
   justify-content: flex-end;
@@ -2263,4 +2267,36 @@ button.primary:disabled:hover {
 .account-panel p {
   color: var(--muted);
   line-height: 1.5;
+}
+
+/* Editorial guides use the same reading layout as the public policies. */
+.guide-page article,
+.guide-page article > header {
+  display: grid;
+  gap: 24px;
+}
+.guide-page section ul,
+.guide-page section ol {
+  padding-inline-start: 24px;
+  color: var(--muted);
+  display: grid;
+  gap: 10px;
+  line-height: 1.65;
+}
+.guide-page .guide-links a {
+  color: var(--link);
+}
+.guide-page .guide-cta {
+  justify-self: start;
+  margin-top: 12px;
+}
+.footer-languages {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.footer-languages a[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

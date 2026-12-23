@@ -126,3 +126,6 @@ worker 支持可选的固定 ONNX grapheme CTC 对齐模型（CPU）。按每语
 静态资源验收使用 Next.js standalone 构建，`outputFileTracingIncludes` 保留 `public` 下的 Logo、国旗、Google 登录图标和试听音频。发布时检查实际 HTTP 响应及浏览器解码，避免 App Hosting 打包后丢失资源。GA4 Measurement Protocol 已完成密钥轮换，Cloud Run API 当前固定版本 2，旧版本已停用并在 GA4 撤销。
 
 2026-12-22 再次验收 Production：两个独立的临时账号验证了条款门禁、账户隔离、GCS 可续传上传与签名 Range 下载、实际 Cloud Tasks → Cloud Run Job → OpenRouter 转录、修改要求复核、问题反馈、批准记录、Free 额度结算及缓存复用、账号与媒体清理。Creator 与 Studio 的 Live Checkout 均可创建并随测试账号清理，验收未提交付款。通过 `support` 邮箱子地址实际收到 Firebase 登录邮件，在浏览器完成跨会话邮箱确认、条款接受、首页账号资料、套餐显示和自助账号删除。生产上 20 个 sitemap 页面、canonical/hreflang、分享图、静态资源以及私有路由鉴权均通过检查，worker 两次执行成功；检查期间 API 与 worker 未出现服务端错误日志。所有公开页面使用共享导航和 Footer，邮件登录、确认、条款页面使用共享访问界面。
+
+
+2026-12-22 SEO/GEO 前端发布：App Hosting `editear-web` 构建 `build-2026-12-22-006` rollout 成功。正式域名 28 个公开 URL 均返回 200，四语语言标记、canonical、hreflang、Sitemap、七个英文别名 308、工作台 noindex、404 及分享图验收通过。正式 Sitemap 在 Google Search Console 重新提交成功，状态 Success，发现 28 个页面。详细记录见 [SEO/GEO 诊断与优化](../docs/EditEar-SEO-GEO-Audit.md)。

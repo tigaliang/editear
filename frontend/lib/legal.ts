@@ -2,6 +2,7 @@ import type { LegalPage } from "./public-pages"
 import type { Locale } from "./types"
 
 export const termsVersion = "2026-12-22"
+export const privacyVersion = "2026-12-23"
 export const businessInfo = {
   name: "VOYCREW STUDIO LIMITED (维科智研科技有限公司)",
   jurisdiction: "Hong Kong Special Administrative Region",
@@ -62,6 +63,10 @@ const en: Documents = {
       {
         heading: "Information we process",
         text: "We process your sign-in email, account profile, preferences, uploaded recordings, episode names, transcripts, waveform data, revision requests, review notes and reports. We also process subscription status and transaction references, technical request logs and security information required to operate the service.",
+      },
+      {
+        heading: "Desktop waitlist",
+        text: `If you join the Desktop waitlist, we store your email, language and signup time to notify you about the release and provide your launch discount. This is independent of your EditEar account and optional analytics. We keep the entry until the launch offer has been fulfilled or you request removal. To unsubscribe or remove your waitlist entry, contact ${contact}.`,
       },
       {
         heading: "Why we process it",
@@ -177,6 +182,10 @@ const zh: Documents = {
         text: "我们处理登录邮箱、账号资料、偏好、上传录音、节目名称、转录、波形、修改要求、审核备注和报告，以及订阅状态、交易引用和用于服务运行的技术日志和安全信息。",
       },
       {
+        heading: "桌面版候补名单",
+        text: `如果你加入桌面版候补名单，我们保存你的邮箱、语言及报名时间，用于发送上线通知和提供专属上线优惠。候补名单独立于 EditEar 账号和可选统计。记录保留至上线优惠兑现或你申请移除为止。如需退订或移除候补名单记录，请联系 ${contact}。`,
+      },
+      {
         heading: "处理原因",
         text: "我们利用账号和内容数据完成认证、比较音频版本、提供证据、维护和保护服务、管理用量和订阅、回答支持请求并履行适用义务。可选的分析统计在你同意后用于理解和改进产品。",
       },
@@ -286,6 +295,10 @@ const es: Documents = {
       {
         heading: "Datos tratados",
         text: "Tratamos correo de acceso, perfil, preferencias, grabaciones subidas, nombres de episodios, transcripciones, ondas, solicitudes de revisión, notas, informes, estado de suscripción, referencias de transacciones y registros técnicos y de seguridad.",
+      },
+      {
+        heading: "Lista de espera de la aplicación de escritorio",
+        text: `Si te unes a la lista de espera, conservamos tu correo, idioma y fecha de inscripción para avisarte del lanzamiento y ofrecerte el descuento. Este registro es independiente de tu cuenta y de las analíticas opcionales. Lo conservamos hasta que se cumpla la oferta de lanzamiento o solicites eliminarlo. Para cancelar la suscripción o eliminar el registro, contacta con ${contact}.`,
       },
       {
         heading: "Finalidades",
@@ -398,6 +411,10 @@ const pt: Documents = {
       {
         heading: "Informações tratadas",
         text: "Tratamos e-mail de acesso, perfil, preferências, gravações enviadas, nomes de episódios, transcrições, ondas, solicitações de revisão, notas, relatórios, status de assinatura, referências de transações e registros técnicos e de segurança.",
+      },
+      {
+        heading: "Lista de espera do Desktop",
+        text: `Se você entrar na lista de espera, armazenaremos seu e-mail, idioma e data de inscrição para avisar sobre o lançamento e oferecer o desconto. Esse registro é independente da sua conta e das análises de uso opcionais. Ele será mantido até o cumprimento da oferta de lançamento ou sua solicitação de remoção. Para cancelar o recebimento de e-mails ou remover o registro, entre em contato com ${contact}.`,
       },
       {
         heading: "Finalidades",
